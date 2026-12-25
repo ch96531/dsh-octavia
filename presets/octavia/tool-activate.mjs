@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Activation is a durable call replayed by the catalog and working context.
  * The tool validates one namespace, applies LRU eviction, and reports it.
  */

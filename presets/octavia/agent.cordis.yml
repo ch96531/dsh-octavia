@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from dsh-liangshen presets/liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0).
 # Service rows must stay inside an `isolate` realm; otherwise preset instances
 # leak across sessions and `dsh-agent-presets` rejects the mount.
 

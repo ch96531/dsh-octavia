@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Facts are durable anchors, not sources of truth: replay successful calls
  * from both wire shapes, and let the model revoke stale entries by tag.
  */

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+// From dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
 
 const presentationByAgent = new WeakMap()
 const presentationBySession = new WeakMap()

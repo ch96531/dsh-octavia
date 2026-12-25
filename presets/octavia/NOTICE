@@ -6,3 +6,10 @@ minimal-prompt.mjs 与 tool-catalog.mjs 为 dsh-liangshen 自有实现；其中�
 agent-instructions 引用提示沿用 https://github.com/xiaobright/dsh-anchored-standard
 （MIT）的实验结论，消息注入形状参照 DeepSeek Harness 的 skill catalog。
 原始 DeepSeek 版权和 MIT 许可声明见开源仓库。
+
+本包自身原创部分（octavia 预设元数据与规则、客户端切换按钮、打包脚本）以
+MIT + NO CLAUDE License (MITNC-1.0) 发布，SPDX-License-Identifier:
+LicenseRef-MITNC-1.0，全文见仓库根目录 LICENSE。MITNC-1.0 是源码可得协议，
+不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC
+及其关联方）保留全部权利。
+上列第三方组件各自保留原许可（Apache-2.0 / MIT），不随本包重新授权。

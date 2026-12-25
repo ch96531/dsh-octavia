@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Deny coordinator-only tools to delegated children and foreground waits while
  * their children run. `ctx.tools.guard()` keeps the declared tool surface and
  * prompt prefix stable; unreadable host facts fail open.

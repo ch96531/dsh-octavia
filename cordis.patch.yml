@@ -1,3 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from dsh-liangshen cordis.patch.yml (https://github.com/zhu1090093659/dsh-web, Apache-2.0).
 # Host-half plugin row for the octavia preset package (dsh-octavia).
 - insert:
     - id: octavia

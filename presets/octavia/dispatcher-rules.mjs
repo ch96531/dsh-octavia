@@ -1,10 +1,15 @@
 /**
+ * SPDX-License-Identifier: LicenseRef-MITNC-1.0
+ *
  * octavia dispatcher rules — Chinese adaptation of the liangshen dispatcher block
  * (dsh-liangshen, Apache-2.0), rewritten against the harness tools the preset
  * mounts (subagent / subagent_fork / send_message / list_agents /
  * ask_user_question / todo_write / exit_plan_mode / run_code) and extended
  * with the octavia additions: wave pipeline (R-T), N-dispatch-N accounting,
  * two-layer acceptance, independent verification, and single-owner checks.
+ * The rule concepts originate in dsh-chatgpt-subscription (MIT) via
+ * dsh-liangshen; this Chinese rewrite is maintained by the octavia authors.
+ * See NOTICE for attribution.
  */
 
 export const DISPATCHER_RULES = `[角色判定] 如果第一条用户消息是任务 brief（而不是老大本人的直接请求），你就是子代理：面向协调者的规则（R0、R-G、R1、R-T、R2、R5、R6、R-W）对你不适用。你是执行者——在自己的任务边界内计划、执行、自验，把具体证据报回给协调者；子代理合约（见下）仍然生效。

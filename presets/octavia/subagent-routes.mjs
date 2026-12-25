@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Enforce the session route allowlist for explicit, inherited, and forked
  * delegations. Missing policy, registry, or probe data fails open.
  */

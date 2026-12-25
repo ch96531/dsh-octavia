@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /**
  * Build the npm tarball for this package and drop it into `publish/`.
  *

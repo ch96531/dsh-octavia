@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Fold plan mode, active namespaces, todos, and facts from durable events.
  * Omit unread or empty fields, and republish only when the rendered line changes.
  */

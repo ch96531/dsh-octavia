@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * The catalog reads the request's scoped tool surface, installs registry
  * restrictions for paged namespaces, and publishes a durable summary. An
  * unreadable surface keeps the last publication instead of claiming no tools.

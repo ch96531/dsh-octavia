@@ -65,4 +65,6 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 
 ## 致谢与许可
 
-组成文件的机制实现改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）；dispatcher 规则源自其继承的梁神 Dispatcher Rules 骨架，按 octavia 的验收与波次机制中文重写。详见 `NOTICE`。本包以 Apache-2.0 发布。
+本包自身原创部分（octavia 预设元数据与规则、客户端切换按钮、打包脚本）以 **MIT + NO CLAUDE License (MITNC-1.0)** 发布，SPDX-License-Identifier: `LicenseRef-MITNC-1.0`，全文见 `LICENSE`。MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC 及其关联方）保留全部权利。
+
+组成文件的机制实现改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）；dispatcher 规则源自其继承的梁神 Dispatcher Rules 骨架，按 octavia 的验收与波次机制中文重写。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE`。

@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Activation state replays from durable events. Idle expiry is applied only
  * at activation or compaction boundaries so reclaim never adds a prompt-prefix
  * cache rebuild.

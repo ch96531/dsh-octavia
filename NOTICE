@@ -1,25 +1,51 @@
 dsh-octavia
-Copyright 2026
+Copyright (c) 2026 ch96531
 
-This package adapts mechanism files from dsh-liangshen
-(https://github.com/zhu1090093659/dsh-web, package @linxin666/dsh-liangshen,
-Apache-2.0, Copyright the dsh-liangshen authors):
-presets/*/agent.cordis.yml (composition, re-based from presets/liangshen),
-minimal-prompt.mjs, tool-catalog.mjs, tool-activate.mjs, working-context.mjs,
-paging.mjs, wire-presentation.mjs, fact-ledger.mjs, subagent-routes.mjs,
-dispatch-guard.mjs, and lib/index.js (preset declaration host half).
+This package is distributed under the MIT + NO CLAUDE License (MITNC-1.0).
+SPDX-License-Identifier: LicenseRef-MITNC-1.0. The full text ships as LICENSE in
+this package.
 
-dispatcher-rules.mjs is a Chinese adaptation of the dispatcher-rule block that
-dsh-liangshen carries (itself re-extracted from
-@eddyskywalker/dsh-chatgpt-subscription 0.71-0.72), rewritten for the octavia
-preset: wave pipeline (R-T), N-dispatch-N accounting, two-layer acceptance,
-independent verification, and single-owner checks.
+MITNC-1.0 is a source-available license, not an OSI-approved open source
+license: it reserves all rights against the Excluded Party defined in
+Section 2 of LICENSE (Anthropic, PBC and its Affiliates).
 
-The DeepSeek Harness preset compositions that agent.cordis.yml derives from are
-MIT-licensed by DeepSeek; original notices are preserved in the upstream
-repositories.
+Third-party material keeps its original license and copyright notice. The
+MITNC-1.0 terms apply only to this package's own original contributions
+(the octavia preset metadata and rule set, the client-side toggle, the
+locale strings, the package build tooling, and the parts of lib/index.js
+written for this package). The components listed below are NOT relicensed
+as MITNC-1.0.
 
-Licensed under the Apache License, Version 2.0 (the "License"); you may not
-use these files except in compliance with the License. You may obtain a copy
-of the License at http://www.apache.org/licenses/LICENSE-2.0 (also shipped as
-LICENSE in this package).
+Third-party components included or adapted in this package:
+
+- dsh-liangshen (https://github.com/zhu1090093659/dsh-web, package
+  @linxin666/dsh-liangshen, Apache-2.0, Copyright the dsh-liangshen authors):
+  presets/octavia/agent.cordis.yml (composition, re-based from
+  presets/liangshen), presets/octavia/minimal-prompt.mjs,
+  presets/octavia/tool-catalog.mjs, presets/octavia/tool-activate.mjs,
+  presets/octavia/working-context.mjs, presets/octavia/paging.mjs,
+  presets/octavia/wire-presentation.mjs, presets/octavia/fact-ledger.mjs,
+  presets/octavia/subagent-routes.mjs, presets/octavia/dispatch-guard.mjs,
+  icon.svg (unmodified), cordis.patch.yml (row id/name changed for octavia),
+  and the preset declaration host half of lib/index.js. These files remain
+  under Apache-2.0; the Apache-2.0 text is available at
+  http://www.apache.org/licenses/LICENSE-2.0.
+
+- DeepSeek Harness preset compositions (MIT, Copyright DeepSeek): the built-in
+  Minimal, Standard and PTC presets that presets/octavia/agent.cordis.yml
+  derives from. Original notices are preserved in the upstream repositories.
+
+- dsh-anchored-standard (https://github.com/xiaobright/dsh-anchored-standard,
+  MIT, Copyright (c) 2026 xiaobright, portions Copyright (c) 2026 DeepSeek):
+  the agent-instructions reference approach reused by
+  presets/octavia/minimal-prompt.mjs.
+
+- dsh-chatgpt-subscription (https://github.com/Aa728848/dsh-chatgpt-subscription,
+  MIT): the dispatcher-rule block that dsh-liangshen carries and that
+  presets/octavia/dispatcher-rules.mjs adapts in Chinese for the octavia
+  preset: wave pipeline (R-T), N-dispatch-N accounting, two-layer acceptance,
+  independent verification, and single-owner checks.
+
+Section 1 of LICENSE requires that the copyright notice, the permission
+notice and Section 2 travel with any redistribution or derivative work of the
+MITNC-1.0 material. Third-party notices above travel with it as well.

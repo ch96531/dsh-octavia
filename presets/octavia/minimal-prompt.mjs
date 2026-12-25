@@ -1,4 +1,6 @@
 /**
+ * SPDX-License-Identifier: Apache-2.0
+ * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
  * Keep the persona, plan policy, official Agent Teams policy, and PTC SDK
  * sections. Workspace instructions must not duplicate host baseline
  * messages, and instruction text travels as an assembly variable so
