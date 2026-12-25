@@ -13,3 +13,4 @@ LicenseRef-MITNC-1.0，全文见仓库根目录 LICENSE。MITNC-1.0 是源码可
 不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC
 及其关联方）保留全部权利。
 上列第三方组件各自保留原许可（Apache-2.0 / MIT），不随本包重新授权。
+Apache-2.0 全文随包提供于仓库根目录 LICENSES/Apache-2.0.txt。

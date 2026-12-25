@@ -26,10 +26,13 @@ Third-party components included or adapted in this package:
   presets/octavia/working-context.mjs, presets/octavia/paging.mjs,
   presets/octavia/wire-presentation.mjs, presets/octavia/fact-ledger.mjs,
   presets/octavia/subagent-routes.mjs, presets/octavia/dispatch-guard.mjs,
+  presets/octavia/dispatcher-rules.mjs (Chinese adaptation of the liangshen
+  dispatcher block),
   icon.svg (unmodified), cordis.patch.yml (row id/name changed for octavia),
   and the preset declaration host half of lib/index.js. These files remain
-  under Apache-2.0; the Apache-2.0 text is available at
-  http://www.apache.org/licenses/LICENSE-2.0.
+  under Apache-2.0; the full Apache-2.0 text ships with this package as
+  LICENSES/Apache-2.0.txt (also available at
+  http://www.apache.org/licenses/LICENSE-2.0).
 
 - DeepSeek Harness preset compositions (MIT, Copyright DeepSeek): the built-in
   Minimal, Standard and PTC presets that presets/octavia/agent.cordis.yml
@@ -41,10 +44,13 @@ Third-party components included or adapted in this package:
   presets/octavia/minimal-prompt.mjs.
 
 - dsh-chatgpt-subscription (https://github.com/Aa728848/dsh-chatgpt-subscription,
-  MIT): the dispatcher-rule block that dsh-liangshen carries and that
+  MIT): the rule concepts of the dispatcher-rule block that dsh-liangshen
+  carries (via its Apache-2.0 dispatcher block) and that
   presets/octavia/dispatcher-rules.mjs adapts in Chinese for the octavia
   preset: wave pipeline (R-T), N-dispatch-N accounting, two-layer acceptance,
-  independent verification, and single-owner checks.
+  independent verification, and single-owner checks. The octavia file is
+  treated as a derivative of the Apache-2.0 liangshen block and is licensed
+  under Apache-2.0; the MIT origin is recorded here for attribution.
 
 Section 1 of LICENSE requires that the copyright notice, the permission
 notice and Section 2 travel with any redistribution or derivative work of the

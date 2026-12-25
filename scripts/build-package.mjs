@@ -9,7 +9,8 @@
  *   node scripts/build-package.mjs --dry-run        report only, change nothing
  *   node scripts/build-package.mjs --publish        pack, then npm publish
  *
- * Dependency-free (Node >= 18) so it runs in CI without an install step.
+ * No third-party dependencies (Node >= 18); it calls the npm CLI for `npm pack`,
+ * so the build machine needs a working npm.
  */
 
 import { execFileSync } from "node:child_process";
@@ -28,7 +29,7 @@ const readOption = (name) => {
 	const index = args.indexOf(name);
 	if (index === -1) return undefined;
 	const value = args[index + 1];
-	if (value === undefined || value.startsWith("--")) return undefined;
+	if (value === undefined || value.startsWith("--")) fail(name + " requires a value");
 	return value;
 };
 
@@ -59,7 +60,9 @@ function writePackageJson(pkg) {
  */
 function findNpmCli() {
 	const candidates = [];
-	if (process.env.npm_execpath) candidates.push(process.env.npm_execpath);
+	// J-c: only trust npm_execpath when it points at an existing npm CLI script.
+	const execPath = process.env.npm_execpath;
+	if (execPath && /(^|[\\/])npm-cli\.js$/.test(execPath) && existsSync(execPath)) candidates.push(execPath);
 	const prefix = process.env.npm_config_prefix || dirname(dirname(process.execPath));
 	candidates.push(join(prefix, "node_modules", "npm", "bin", "npm-cli.js"));
 	candidates.push(join(dirname(process.execPath), "node_modules", "npm", "bin", "npm-cli.js"));
@@ -86,8 +89,44 @@ function runNpm(npmArgs, options) {
 /**
  * Entries the DSH bundle loader needs; a missing one means a broken package.
  * npm pack --json reports paths relative to the package root, no package/ prefix.
+ * Kept in sync with package.json `files` (H8).
  */
-const REQUIRED_ENTRIES = ["package.json", "lib/index.js", "cordis.patch.yml"];
+const REQUIRED_ENTRIES = [
+	"package.json",
+	"lib/index.js",
+	"lib/client.js",
+	"cordis.patch.yml",
+	"presets/octavia/preset.yml",
+	"presets/octavia/agent.cordis.yml",
+	"presets/octavia/dispatcher-rules.mjs",
+	"presets/octavia/minimal-prompt.mjs",
+	"presets/octavia/tool-catalog.mjs",
+	"presets/octavia/tool-activate.mjs",
+	"presets/octavia/working-context.mjs",
+	"presets/octavia/paging.mjs",
+	"presets/octavia/wire-presentation.mjs",
+	"presets/octavia/fact-ledger.mjs",
+	"presets/octavia/subagent-routes.mjs",
+	"presets/octavia/dispatch-guard.mjs",
+	"presets/octavia/NOTICE",
+	"locale/zh.json",
+	"locale/en.json",
+	"LICENSE",
+	"NOTICE",
+	"LICENSES/Apache-2.0.txt",
+	"README.md",
+	"icon.svg"
+];
+
+/** Validate the required source files exist before the version is written (H9). */
+function verifyRequiredSources() {
+	const missing = REQUIRED_ENTRIES.filter(function (entry) {
+		return !existsSync(join(rootDir, entry));
+	});
+	if (missing.length > 0) fail("source tree is missing required files:\n  " + missing.join("\n  "));
+}
+
+const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /** Entries that must never end up inside the tarball. */
 const FORBIDDEN_PATTERNS = [/^node_modules\//, /^publish\//, /^scripts\//, /\.tgz$/, /^\.git\//];
@@ -108,12 +147,22 @@ function main() {
 	const pkgName = pkg.name;
 	if (!pkgName) fail("package.json has no name");
 
+	// H9: validate before touching package.json on disk.
+	if (!SEMVER.test(String(pkg.version ?? ""))) fail("package.json has an invalid version: " + pkg.version);
+	if (nextVersion !== undefined && !SEMVER.test(nextVersion)) {
+		fail("--version must be a semver like 0.3.0 (got " + nextVersion + ")");
+	}
+	verifyRequiredSources();
+	const originalPackageJson = readFileSync(packageJsonPath, "utf8");
+	let pkgWritten = false;
+
 	if (nextVersion) {
 		if (dryRun) {
-			console.log("[build-package] would set version " + pkg.version + " -> " +nextVersion);
+			console.log("[build-package] would set version " + pkg.version + " -> " + nextVersion);
 		} else {
 			pkg.version = nextVersion;
 			writePackageJson(pkg);
+			pkgWritten = true;
 			console.log("[build-package] version set to " + nextVersion);
 		}
 	}
@@ -153,6 +202,8 @@ function main() {
 	}
 
 	if (dryRun) {
+		verifyRequiredSources();
+		console.log("[build-package] required sources present: " + REQUIRED_ENTRIES.length);
 		console.log("[build-package] dry run complete; would create " + relative(rootDir, join(publishDir, expectedName)));
 		return;
 	}
@@ -169,12 +220,18 @@ function main() {
 
 	const entries = (report.files || []).map(function (file) { return file.path; });
 	const missing = REQUIRED_ENTRIES.filter(function (entry) { return !entries.includes(entry); });
-	if (missing.length > 0) fail("tarball is missing required entries:\n  " + missing.join("\n  "));
+	if (missing.length > 0) {
+		if (pkgWritten) writeFileSync(packageJsonPath, originalPackageJson, "utf8");
+		fail("tarball is missing required entries:\n  " + missing.join("\n  "));
+	}
 
 	const forbidden = entries.filter(function (entry) {
 		return FORBIDDEN_PATTERNS.some(function (pattern) { return pattern.test(entry); });
 	});
-	if (forbidden.length > 0) fail("tarball contains forbidden entries:\n  " + forbidden.join("\n  "));
+	if (forbidden.length > 0) {
+		if (pkgWritten) writeFileSync(packageJsonPath, originalPackageJson, "utf8");
+		fail("tarball contains forbidden entries:\n  " + forbidden.join("\n  "));
+	}
 
 	const tarballPath = join(publishDir, report.filename);
 	if (!existsSync(tarballPath)) fail("expected tarball not found at " + tarballPath);

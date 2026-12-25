@@ -1,11 +1,12 @@
 {
   "name": "dsh-octavia",
   "description": "octavia agent preset for DeepSeek Harness: a parallel-coordinating programmer that triages, plans, fans out subagents, verifies each child as it lands, runs the whole-batch acceptance, and writes the final verdict. Reuses the minimal-prompt / tool-catalog machinery of dsh-liangshen (Apache-2.0, retained per-file) with a rewritten dispatcher rule set for octavia. This package's own contributions are released under MITNC-1.0; see LICENSE and NOTICE.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
   "scripts": {
+    "pack": "node scripts/pack.mjs",
     "pack:build": "node scripts/build-package.mjs",
     "pack:dry-run": "node scripts/build-package.mjs --dry-run",
     "pack:publish": "node scripts/build-package.mjs --publish"
@@ -21,9 +22,6 @@
     "./presets/*": "./presets/*"
   },
   "dsh": {
-    "engines": {
-      "dsh": ">=0.3.0-rc.4"
-    },
     "bundle": {
       "patch": "./cordis.patch.yml"
     },
@@ -53,6 +51,7 @@
     "README.md",
     "NOTICE",
     "LICENSE",
+    "LICENSES",
     "icon.svg"
   ],
   "license": "LicenseRef-MITNC-1.0"

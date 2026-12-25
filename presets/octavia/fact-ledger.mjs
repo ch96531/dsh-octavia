@@ -67,7 +67,9 @@ export function renderLedgerField(facts) {
 }
 
 export function apply(ctx) {
-  ctx.tools.register({
+  // J-d: register through ctx.effect so the host owns the disposer.
+  const register = () => {
+    const dispose = ctx.tools.register({
     name: FACT_LEDGER_TOOL,
     // This log-only tool stays callable inside remote SSH execution hosts.
     host: 'independent',
@@ -122,5 +124,9 @@ export function apply(ctx) {
       const tagged = typeof args?.tag === 'string' && args.tag.trim() !== '' ? ` under tag "${args.tag.trim()}"` : ''
       return { text: `Pinned${tagged}: "${text}". It rides the working-context line from the next step on.` }
     },
-  })
+    })
+    return typeof dispose === 'function' ? dispose : () => undefined
+  }
+  if (typeof ctx.effect === 'function') ctx.effect(register, 'octavia: fact_ledger registration')
+  else register()
 }

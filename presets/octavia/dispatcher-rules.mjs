@@ -1,5 +1,5 @@
 /**
- * SPDX-License-Identifier: LicenseRef-MITNC-1.0
+ * SPDX-License-Identifier: Apache-2.0
  *
  * octavia dispatcher rules — Chinese adaptation of the liangshen dispatcher block
  * (dsh-liangshen, Apache-2.0), rewritten against the harness tools the preset
@@ -9,6 +9,8 @@
  * two-layer acceptance, independent verification, and single-owner checks.
  * The rule concepts originate in dsh-chatgpt-subscription (MIT) via
  * dsh-liangshen; this Chinese rewrite is maintained by the octavia authors.
+ * This file is a derivative of the Apache-2.0 dispatcher block carried by
+ * dsh-liangshen and remains under Apache-2.0 (text: LICENSES/Apache-2.0.txt).
  * See NOTICE for attribution.
  */
 

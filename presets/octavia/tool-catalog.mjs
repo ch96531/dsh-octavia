@@ -509,8 +509,6 @@ export function apply(ctx, config) {
 
   const agentCatalogState = new WeakMap()
 
-  const agentBySession = new WeakMap()
-
   // Key restrictions by agent and retain their disposers so concurrent scopes
   // cannot lift each other's filters or leak stale state.
   const agentPaging = new WeakMap()
@@ -714,7 +712,6 @@ export function apply(ctx, config) {
   // `agent/created` passes the payload object, not the agent. Page here before
   // the first assembly so resumed scopes are restricted on their first request.
   ctx.on('agent/created', ({ agent }) => {
-    if (agent?.session !== undefined) agentBySession.set(agent.session, agent)
     syncBeforeAssembly(agent)
   })
 
@@ -743,10 +740,6 @@ export function apply(ctx, config) {
     const agent = context?.agent
     // `toolStep`/`toolSet` is the only request-specific tool surface a listener can read.
     const stepAdmission = context?.toolStep ?? context?.toolSet
-
-    if (agent !== undefined && agent.session !== undefined) {
-      agentBySession.set(agent.session, agent)
-    }
 
     // Publish transport before downstream listeners so they read this request's mode.
     const effectivePresentation = collapsedTransport() ? 'ptc' : 'native'

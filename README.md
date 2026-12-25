@@ -14,15 +14,17 @@ DeepSeek Harness 的 agent 预设插件：**octavia**——并行协调程序员
 
 ## 安装
 
-本仓库用 `scripts/build-package.mjs` 打包，产物统一放在 `publish/`（当前：`publish\dsh-octavia-0.2.0.tgz`，23 个文件，含 lib / presets / locale / cordis.patch.yml）。
+本仓库用 `scripts/build-package.mjs` 打包，产物统一放在 `publish/`（文件名 `dsh-octavia-<version>.tgz`，含 lib / presets / locale / cordis.patch.yml / 许可与声明文件）。
 
 在 DeepSeek Harness 里装（两种方式任选）：
 
 ```bash
 # 1) 官方 CLI（会 pnpm 安装并把包加进该 profile 的 bundles）
-dsh plugin --profile desktop add D:/CodeProjectDir/dsh-octavia/publish/dsh-octavia-0.2.0.tgz
-# 或者用本地目录做 link（开发时改完即时生效）
-dsh plugin --profile desktop add D:/CodeProjectDir/dsh-octavia
+#    把 <仓库目录> 换成实际路径，<version> 换成 package.json 里的版本号
+dsh plugin --profile desktop add <仓库目录>/publish/dsh-octavia-<version>.tgz
+# 或者用本地目录做 link（开发时改完即时生效；link 不会解析被链接目录的依赖，
+# 需先在仓库里 `pnpm install`，否则 profile 里加载宿主半边会报缺 @deepseek-ai/schemastery）
+dsh plugin --profile desktop add <仓库目录>
 
 # 2) 想装进别的 profile，把 desktop 换成 web / tui 等
 ```
@@ -40,7 +42,7 @@ node scripts/build-package.mjs --version 0.3.0        # 先改版本号再打包
 node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publish
 ```
 
-脚本零依赖（Node >= 18），打包后会校验 tarball 里必须有 `package.json`、`lib/index.js`、`cordis.patch.yml`，并拒绝把 `node_modules/`、`publish/`、`scripts/` 打进包内。
+构建脚本自身零依赖（Node >= 18），但调用 `npm pack`，需要本机有可用的 npm CLI。构建前先校验版本号格式与必含源文件是否存在，打包后会校验 tarball 里必须有 `package.json`、`lib/index.js`、`lib/client.js`、`cordis.patch.yml`、预设文件与许可/声明文件等（完整清单见 `scripts/build-package.mjs` 的 `REQUIRED_ENTRIES`），并拒绝把 `node_modules/`、`publish/`、`scripts/` 打进包内；校验失败会还原 `package.json`。
 
 ## 快捷按钮
 
@@ -53,6 +55,19 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 该按钮复用 `ctx.remote.agentPresets.list()/select()` 与宿主的预设切换逻辑，不依赖梁神插件，也不需要修改 DSH 本体。
 
 > 注意：插件要求 `@deepseek-ai/schemastery`（已在 dependencies，pnpm 会带）；**不要**用 `npm install` 装进这个仓库后把 `node_modules` 一起发布——`npm pack` 不会带 node_modules，装端由 profile 的 pnpm 解析。
+
+## 一键打包
+
+仓库根目录的 `pack.cmd` 双击即可：自动把补丁版本号 +1（例如 `0.2.0 → 0.2.1`），校验源码与打包产物后把 tarball 放到 `publish/`；也可以命令行运行：
+
+```bat
+pack.cmd                 :: 升级补丁号并打包
+pack.cmd --minor         :: 升级次版本号并打包
+pack.cmd --keep          :: 保持当前版本号重新打包
+pack.cmd --dry-run       :: 只检查不落盘
+```
+
+不以 `.cmd` 方式执行时等价于 `npm run pack`（`node scripts/pack.mjs`）；`npm run pack:build` 则是保持版本号直接调用 `scripts/build-package.mjs`。
 
 ## 结构
 
@@ -67,4 +82,4 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 
 本包自身原创部分（octavia 预设元数据与规则、客户端切换按钮、打包脚本）以 **MIT + NO CLAUDE License (MITNC-1.0)** 发布，SPDX-License-Identifier: `LicenseRef-MITNC-1.0`，全文见 `LICENSE`。MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC 及其关联方）保留全部权利。
 
-组成文件的机制实现改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）；dispatcher 规则源自其继承的梁神 Dispatcher Rules 骨架，按 octavia 的验收与波次机制中文重写。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE`。
+组成文件的机制实现改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）；dispatcher 规则是对其所带梁神 Dispatcher Rules 块的中文改编（规则概念源自 MIT 的 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription)，经梁神传入），按 octavia 的验收与波次机制重写，该文件同样按 Apache-2.0 处理。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE` 与随包的 `LICENSES/Apache-2.0.txt`。

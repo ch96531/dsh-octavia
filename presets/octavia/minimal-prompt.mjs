@@ -9,7 +9,7 @@
 
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { dirname, join, relative, resolve } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { DISPATCHER_RULES, DISPATCHER_RULES_APPENDIX, DISPATCHER_RULES_WITH_APPENDIX } from './dispatcher-rules.mjs'
 import { wirePresentationFor } from './wire-presentation.mjs'
 
@@ -490,18 +490,27 @@ export function isMessagePureBaseline(message, cwd, baselinePaths) {
   return true
 }
 
+/**
+ * J-f: compare directories with path.relative so Windows backslash paths and
+ * sibling prefixes (C:\foo vs C:\foobar) are handled correctly.
+ */
+function isWithinOrEqual(parent, child) {
+  const rel = relative(parent, child)
+  return rel === '' || (rel !== '..' && !rel.startsWith('..' + sep) && !isAbsolute(rel))
+}
+
 export async function discoverSubdirectoryInstructions(cwd, targetDir, deliveredScopes = new Set()) {
   const root = await findProjectRoot(cwd)
   const normTarget = resolve(targetDir)
   const normRoot = resolve(root)
   const normCwd = resolve(cwd)
 
-  if (!normTarget.startsWith(normRoot)) return []
-  if (normTarget === normCwd || normCwd.startsWith(normTarget + '/')) return []
+  if (!isWithinOrEqual(normRoot, normTarget)) return []
+  if (isWithinOrEqual(normTarget, normCwd)) return []
 
   const dirs = []
-  for (let curr = normTarget; curr.length >= normRoot.length && curr.startsWith(normRoot); curr = dirname(curr)) {
-    if (curr === normCwd || normCwd.startsWith(curr + '/')) break
+  for (let curr = normTarget; isWithinOrEqual(normRoot, curr) && curr !== normRoot; curr = dirname(curr)) {
+    if (isWithinOrEqual(curr, normCwd)) break
     dirs.push(curr)
   }
   dirs.reverse()

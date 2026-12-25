@@ -116,7 +116,9 @@ export function apply(ctx, config) {
     return paged
   }
 
-  ctx.tools.register({
+  // J-d: register through ctx.effect so the host owns the disposer.
+  const register = () => {
+    const dispose = ctx.tools.register({
     name: 'tool_activate',
     // This log-only meta-tool stays callable inside remote SSH execution hosts.
     host: 'independent',
@@ -189,5 +191,9 @@ export function apply(ctx, config) {
       }
       return { text: lines.join(' ') }
     },
-  })
+    })
+    return typeof dispose === 'function' ? dispose : () => undefined
+  }
+  if (typeof ctx.effect === 'function') ctx.effect(register, 'octavia: tool_activate registration')
+  else register()
 }

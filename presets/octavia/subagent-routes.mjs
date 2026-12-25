@@ -308,7 +308,13 @@ export function installSubagentRoutes(ctx, config = {}) {
   if (typeof tools?.guard !== 'function') return undefined
   const explicitToolNames = Array.isArray(config.explicitTools) ? config.explicitTools : DEFAULT_EXPLICIT_TOOLS
   const inheritToolNames = Array.isArray(config.inheritTools) ? config.inheritTools : DEFAULT_INHERIT_TOOLS
-  const sessions = typeof ctx?.get === 'function' ? ctx.get('sessions') : undefined
+  // J-g: resolve the sessions service lazily. Capturing it once at install time
+  // made a plugin installed before `sessions` mounted fail open forever.
+  // (When the service is still absent at call time the guard stays fail-open
+  // by design, matching the host's own delegation behavior.)
+  const sessions = typeof ctx?.get === 'function'
+    ? { get(id) { const service = ctx.get('sessions'); return typeof service?.get === 'function' ? service.get(id) : undefined } }
+    : undefined
   const getModelSelection = typeof ctx?.get === 'function' ? () => ctx.get('subagentModelSelection') : undefined
   return tools.guard(execution => delegationDenialReason({
     agent: execution?.agent,
