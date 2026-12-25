@@ -1,0 +1,4 @@
+# Host-half plugin row for the octavia preset package (dsh-octavia).
+- insert:
+    - id: octavia
+      name: 'dsh-octavia'

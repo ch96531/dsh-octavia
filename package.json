@@ -1,0 +1,59 @@
+{
+  "name": "dsh-octavia",
+  "description": "octavia agent preset for DeepSeek Harness: a parallel-coordinating programmer that triages, plans, fans out subagents, verifies each child as it lands, runs the whole-batch acceptance, and writes the final verdict. Reuses the minimal-prompt / tool-catalog machinery of dsh-liangshen (Apache-2.0) with a rewritten dispatcher rule set for octavia.",
+  "version": "0.2.0",
+  "icon": "icon.svg",
+  "type": "module",
+  "main": "lib/index.js",
+  "scripts": {
+    "pack:build": "node scripts/build-package.mjs",
+    "pack:dry-run": "node scripts/build-package.mjs --dry-run",
+    "pack:publish": "node scripts/build-package.mjs --publish"
+  },
+  "exports": {
+    ".": {
+      "default": "./lib/index.js"
+    },
+    "./client": "./lib/client.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json",
+    "./presets/*": "./presets/*"
+  },
+  "dsh": {
+    "engines": {
+      "dsh": ">=0.3.0-rc.4"
+    },
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-connection",
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-api-remotes",
+        "@deepseek-ai/dsh-api-session-controller",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh": ">=0.3.0-rc.4"
+  },
+  "dependencies": {
+    "@deepseek-ai/schemastery": "~3.20.1"
+  },
+  "files": [
+    "lib/**/*.js",
+    "presets",
+    "locale",
+    "cordis.patch.yml",
+    "README.md",
+    "NOTICE",
+    "LICENSE",
+    "icon.svg"
+  ],
+  "license": "Apache-2.0"
+}

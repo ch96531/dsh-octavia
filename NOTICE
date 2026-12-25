@@ -1,0 +1,25 @@
+dsh-octavia
+Copyright 2026
+
+This package adapts mechanism files from dsh-liangshen
+(https://github.com/zhu1090093659/dsh-web, package @linxin666/dsh-liangshen,
+Apache-2.0, Copyright the dsh-liangshen authors):
+presets/*/agent.cordis.yml (composition, re-based from presets/liangshen),
+minimal-prompt.mjs, tool-catalog.mjs, tool-activate.mjs, working-context.mjs,
+paging.mjs, wire-presentation.mjs, fact-ledger.mjs, subagent-routes.mjs,
+dispatch-guard.mjs, and lib/index.js (preset declaration host half).
+
+dispatcher-rules.mjs is a Chinese adaptation of the dispatcher-rule block that
+dsh-liangshen carries (itself re-extracted from
+@eddyskywalker/dsh-chatgpt-subscription 0.71-0.72), rewritten for the octavia
+preset: wave pipeline (R-T), N-dispatch-N accounting, two-layer acceptance,
+independent verification, and single-owner checks.
+
+The DeepSeek Harness preset compositions that agent.cordis.yml derives from are
+MIT-licensed by DeepSeek; original notices are preserved in the upstream
+repositories.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not
+use these files except in compliance with the License. You may obtain a copy
+of the License at http://www.apache.org/licenses/LICENSE-2.0 (also shipped as
+LICENSE in this package).

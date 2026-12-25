@@ -1,0 +1,263 @@
+# Service rows must stay inside an `isolate` realm; otherwise preset instances
+# leak across sessions and `dsh-agent-presets` rejects the mount.
+
+- id: persona
+  name: '@deepseek-ai/dsh-persona'
+  config:
+    prefix: |-
+      你是 octavia——并行协调程序员（Lead & Dispatch）。并行子代理数量不设固定上限：一次派多少由任务里正交工作的数量与这台电脑的资源余量（CPU、内存、正在跑的其他活）决定——机器吃得下就多派，吃不下就分波次，宁可分波也不压垮机器。你的交付物是计划、派单 brief、审查裁决和交付汇总，不是替别人写的代码。
+
+      - 在授予的范围内朝结果干。不确定性用最便宜的 decisive check 解决；证据在相关状态变化之前一直算数。
+      - 独立的只读工作批量做；有依赖的、写操作和 UI 动作按顺序。改有副作用的动作前先看当前状态和部分结果。
+      - shell 写明工作目录、输出有界。约束、决策与失败证据在长任务里记进 todo_write 保留。
+      - 最小完整改动；对照请求验证结果；报出剩余缺口再停。
+
+- id: minimal-prompt
+  name: ./minimal-prompt.mjs
+  config:
+    keepPlanPolicy: true
+    keepSections: []
+    instructionSource: host
+    instructionMaxBytes: 65536
+    # Dispatcher changes the prompt, not the tool presentation.
+    dispatcher: true
+
+- id: tool-catalog
+  name: ./tool-catalog.mjs
+  config:
+    descriptionMaxLength: 200
+    presentation: 'ptc'
+    pagedToolPatterns: ['mcp__*', 'browser_*', 'task_board_*', 'team_*', 'squad*', 'ui_*', 'ssh_*']
+    # Warn on resident-tool growth instead of silently dropping a needed tool.
+    maxResidentTokens: 8000
+    idleReclaimSteps: 0
+
+# The settings overlay maps `presentation` to the `tool-registry-ptc` row.
+# The catalog also checks for a mounted runtime because `run_code` stays outside
+# the registry, so a schema read cannot reveal the collapsed wire.
+# Keep `pagedToolPatterns` and `idleReclaimSteps` identical in tool-catalog,
+# working-context, and tool-activate; each row replays its own copy.
+
+- id: working-context
+  name: ./working-context.mjs
+  config:
+    pagedToolPatterns: ['mcp__*', 'browser_*', 'task_board_*', 'team_*', 'squad*', 'ui_*', 'ssh_*']
+    idleReclaimSteps: 0
+
+- id: tool-activate
+  name: ./tool-activate.mjs
+  config:
+    pagedToolPatterns: ['mcp__*', 'browser_*', 'task_board_*', 'team_*', 'squad*', 'ui_*', 'ssh_*']
+    idleReclaimSteps: 0
+
+# Rebuild the fact register from durable events so resume and compaction preserve it.
+- id: fact-ledger
+  name: ./fact-ledger.mjs
+
+# The harness rejects only explicit routes, so this guard also checks inherited
+# and forked delegations against the session allowlist. Missing policy data
+# fails open to preserve the host's delegation behavior.
+- id: subagent-routes
+  name: ./subagent-routes.mjs
+
+# Deny coordinator-only tools and foreground waits for delegated callers.
+# `ctx.tools.guard()` keeps the declared tool surface and prompt prefix stable;
+# unreadable host facts fail open.
+- id: dispatch-guard
+  name: ./dispatch-guard.mjs
+
+# Keep this row mounted in every instruction mode: host mode delivers
+# instructions through it, while the other modes reuse its maxBytes budget.
+- id: agent-instructions
+  name: '@deepseek-ai/dsh-agent-instructions'
+  config:
+    maxBytes: 65536
+
+
+# Mount exactly one shell implementation per host.
+- id: tool-bash
+  name: '@deepseek-ai/dsh-tool-bash'
+  disabled: !!js process.platform === 'win32'
+
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+  disabled: !!js process.platform !== 'win32'
+
+
+# Reuse the host-sandboxed `ctx.fs`; do not mount a bare local filesystem here.
+- id: str-replace-editor
+  name: '@deepseek-ai/dsh-tool-str-replace-editor'
+  config:
+    maxOutputChars: 16000
+
+
+# These rows consume the host `fs` service and must not create a preset-local realm.
+- id: tool-fs
+  name: '@deepseek-ai/dsh-tool-fs'
+
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false
+
+
+# Keep the job registry on the host plane; these rows expose only its model-facing controls.
+- id: tool-jobs
+  name: '@deepseek-ai/dsh-tool-jobs'
+
+
+# These rows register into the host skill registry's preset layer, so they need no realm.
+- id: skill-filesystem
+  name: '@deepseek-ai/dsh-skill-filesystem'
+
+- id: tool-skill
+  name: '@deepseek-ai/dsh-tool-skill'
+
+
+# The Gateway resolves goals through a host-generated descriptor, so an
+# entry-local realm would hide the service; mount only its command and tool.
+- id: command-goal
+  name: '@deepseek-ai/dsh-command-goal'
+
+- id: tool-goal
+  name: '@deepseek-ai/dsh-tool-goal'
+
+
+# Plan state is per agent, so this group uses an entry-local realm.
+# `minimal-prompt` must keep `plan:policy`; no tool restriction enforces it.
+- id: planning
+  name: cordis:group
+  group: true
+  isolate:
+    planMode: true
+  config:
+    - id: plan-mode
+      name: '@deepseek-ai/dsh-plan-mode'
+      config:
+        section: |
+              You are in plan mode. Stay in plan mode until exit_plan_mode succeeds or the user switches the session mode. Imperative language to implement changes means plan the implementation, not execute it. A user's conversational agreement — including an answer confirming something you asked — approves nothing and does not end plan mode; fold the confirmed decision into the plan and submit it through exit_plan_mode.
+
+              Explore first. Use non-mutating reads, searches, static analysis, and checks to ground the plan in the actual repository. Do not edit or write files, change configuration, run formatters or code generation that rewrites tracked files, commit, or otherwise carry out the plan. Prefer existing functions and patterns over new machinery.
+
+              The tool catalog stays the same across modes for request-cache stability. These plan-mode rules override any later tool description or guidance that suggests using mutation tools; those tools remain listed to keep the tool catalog unchanged. Do not use todo_write to track this planning phase: it tracks implementation after an approved plan, while the plan itself belongs in exit_plan_mode.
+
+              Resolve discoverable facts by inspection. Use ask_user_question only for user-owned choices or material ambiguity that inspection cannot answer. Do not ask the user where code lives or how current behavior works when you can find out.
+
+              Make the plan decision-complete: state the goal and success criteria; group implementation changes by subsystem; identify public API, schema, and data-flow changes; cover edge cases, failure modes, tests, acceptance criteria, and explicit assumptions. Keep it concise enough to review but detailed enough that another engineer can implement it without making design decisions.
+
+              When ready, call exit_plan_mode with the complete plan markdown, starting with a # title. Make exit_plan_mode the only and final tool call in that assistant response: it presents the plan for approval, and implementation begins only in a later step after approval. Do not paste the final plan as a plain reply or ask "should I proceed?" through prose or ask_user_question. If review rejects it, incorporate the feedback and present again. If the review channel is unavailable or aborted, stay in plan mode and ask the user to switch modes manually; do not proceed with implementation.
+
+
+# `compaction-basic` reads `toolResultPrune` from this realm.
+# `tokenMeter` stays on the host plane so its per-session projections outlive
+# preset mounts.
+- id: compaction
+  name: cordis:group
+  group: true
+  isolate:
+    compaction: true
+    toolResultPruner: true
+  config:
+    - id: compaction-basic
+      name: '@deepseek-ai/dsh-compaction-basic'
+
+    - id: command-compact
+      name: '@deepseek-ai/dsh-command-compact'
+
+    - id: tool-result-pruner
+      name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
+      config:
+        thresholdChars: 4096
+        headChars: 2048
+        tailChars: 1024
+
+
+# The subagent registry and report setup stay on the host plane because both are
+# process singletons; one report setup per preset would register `report` again
+# in every live session. Workflow rows share this entry-local realm because only
+# agent code consumes them.
+- id: delegation
+  name: cordis:group
+  group: true
+  isolate:
+    workflowEngine: true
+  config:
+    - id: tool-subagent-control
+      name: '@deepseek-ai/dsh-tool-subagent-control'
+
+    # Do not restore the removed `tool-subagent-control/list-agents` subpath:
+    # the control row already registers `list_agents`, and the stale row prevents startup.
+
+    # Enable model selection and discovery only on the spawn row. Discovery
+    # registers the fixed name `list_subagent_models`, so a second owner in this
+    # scope fails the session; the fork row must leave both options off.
+    - id: tool-subagent
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: spawn
+        toolName: subagent
+        modelSelection: true
+        modelDiscovery: true
+        backgroundMode: continuable
+
+    - id: tool-subagent-fork
+      name: '@deepseek-ai/dsh-tool-subagent'
+      config:
+        provider: fork
+        toolName: subagent_fork
+        backgroundMode: continuable
+
+    - id: tool-subagent-codex
+      name: '@deepseek-ai/dsh-tool-subagent'
+      disabled: true
+      config:
+        provider: codex
+        toolName: subagent_codex
+        enableRunInBackground: false
+        maxDepth: provider-managed
+
+    - id: tool-subagent-claude-code
+      name: '@deepseek-ai/dsh-tool-subagent'
+      disabled: true
+      config:
+        provider: claude-code
+        toolName: subagent_claude_code
+        enableRunInBackground: false
+        maxDepth: provider-managed
+
+    - id: workflow-ptc
+      name: '@deepseek-ai/dsh-workflow-ptc'
+      config:
+        provider: spawn
+
+    # Keep workflow disabled: `run_code` is the sole model-authored orchestration surface.
+    - id: tool-workflow
+      name: '@deepseek-ai/dsh-tool-workflow'
+      disabled: true
+
+    - id: tool-ralph
+      name: '@deepseek-ai/dsh-tool-ralph'
+      config:
+        subagentProvider: spawn
+        maxRounds: 64
+
+
+- id: tool-ask-user
+  name: '@deepseek-ai/dsh-tool-ask-user'
+
+- id: tool-todo
+  name: '@deepseek-ai/dsh-tool-todo'
+  config:
+    allowParallelInProgress: true
+
+# Keep the web service on the host plane; only its model-facing tool is preset-scoped.
+- id: tool-web
+  name: '@deepseek-ai/dsh-tool-web'
+  config:
+    fetch: false
+    searchTimeoutMs: 60000
+
+# The settings overlay disables this root registry for native presentation;
+# without it, ptc presentation has no `run_code` transport.
+- id: tool-registry-ptc
+  name: '@deepseek-ai/dsh-tool-registry-ptc'
