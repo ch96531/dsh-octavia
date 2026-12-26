@@ -50,7 +50,7 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 
 - 未选 octavia 时，点一下切到 octavia 预设（需要当前会话尚未开始，即空白新会话）。
 - 已选 octavia 时，再点一下切回切换前的预设（通常是官方默认预设）。
-- 会话一旦开始就无法再切预设，按钮自动隐藏；`agentPresets` 不可用或 octavia 预设未注册时按钮也不显示。
+- 会话一旦开始就无法再切预设：按钮不再提供切换，但 octavia 回答期间会保持可见（只读状态，显示「octavia 正在回答…」提示与打字动画），其余已开始会话仍自动隐藏；`agentPresets` 不可用或 octavia 预设未注册时按钮也不显示。
 
 该按钮复用 `ctx.remote.agentPresets.list()/select()` 与宿主的预设切换逻辑，不依赖梁神插件，也不需要修改 DSH 本体。
 
