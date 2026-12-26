@@ -58,13 +58,13 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 
 ## 一键打包
 
-仓库根目录的 `pack.cmd` 双击即可：自动把补丁版本号 +1（例如 `0.2.0 → 0.2.1`），校验源码与打包产物后把 tarball 放到 `publish/`；也可以命令行运行：
+`scripts/release.cmd` 双击即可（会自己切到仓库根目录执行）：自动把补丁版本号 +1（例如 `0.2.0 → 0.2.1`），校验源码与打包产物后把 tarball 放到 `publish/`；也可以命令行运行：
 
 ```bat
-pack.cmd                 :: 升级补丁号并打包
-pack.cmd --minor         :: 升级次版本号并打包
-pack.cmd --keep          :: 保持当前版本号重新打包
-pack.cmd --dry-run       :: 只检查不落盘
+scripts\release.cmd              :: 升级补丁号并打包
+scripts\release.cmd --minor      :: 升级次版本号并打包
+scripts\release.cmd --keep       :: 保持当前版本号重新打包
+scripts\release.cmd --dry-run    :: 只检查不落盘
 ```
 
 不以 `.cmd` 方式执行时等价于 `npm run pack`（`node scripts/pack.mjs`）；`npm run pack:build` 则是保持版本号直接调用 `scripts/build-package.mjs`。
