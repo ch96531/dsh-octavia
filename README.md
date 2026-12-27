@@ -69,6 +69,20 @@ scripts\release.cmd --dry-run    :: 只检查不落盘
 
 不以 `.cmd` 方式执行时等价于 `npm run pack`（`node scripts/pack.mjs`）；`npm run pack:build` 则是保持版本号直接调用 `scripts/build-package.mjs`。
 
+## 测试
+
+零依赖：只用 Node（>=18）内置的 `node:test`，不引入任何测试框架。
+
+```bash
+npm test                                    # = node --test tests/（tests/index.js 是聚合入口）
+npm run check:rules                         # 规则锚点自检（见 scripts/check-dispatcher-rules.mjs）
+node scripts/check-dispatcher-rules.mjs --self-test   # 验证缺锚点时确实报错
+```
+
+`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、subagent-routes 纯函数、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）。
+
+测试不进发布包：`package.json` 的 `files` 只含 `lib/**/*.js`、`presets`、`locale` 等，`npm pack` 不会带上 `tests/` 与 `scripts/`。
+
 ## 结构
 
 - `lib/index.js` —— 宿主半边：激活时向 `agentPresets` 注册表声明预设，设置变更时重新声明。
@@ -77,6 +91,8 @@ scripts\release.cmd --dry-run    :: 只检查不落盘
   - `preset.yml` + `agent.cordis.yml` —— 预设组成（persona、minimal-prompt、工具目录、分页、事实台账、派单守卫、子代理路由、委派组等）。
   - `dispatcher-rules.mjs` —— octavia 的中文调度规则全文（R0/R-G/R1/R-T/R2/R5/R6/R-W/R7/R8/R9 + Windows 附则）。
   - 其余 `.mjs` 为 minimal-prompt / tool-catalog / paging / dispatch-guard 等机制实现。
+- `tests/` —— node:test 测试与聚合入口（不随 npm 包发布）。
+- `scripts/check-dispatcher-rules.mjs` —— 规则锚点自检：缺任一锚点即 exit 1 并指名。
 
 ## 致谢与许可
 
