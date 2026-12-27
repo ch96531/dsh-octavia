@@ -9,7 +9,8 @@
     "pack": "node scripts/pack.mjs",
     "pack:build": "node scripts/build-package.mjs",
     "pack:dry-run": "node scripts/build-package.mjs --dry-run",
-    "pack:publish": "node scripts/build-package.mjs --publish"
+    "pack:publish": "node scripts/build-package.mjs --publish",
+    "test": "node --test tests/"
   },
   "exports": {
     ".": {
