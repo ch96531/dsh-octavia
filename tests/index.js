@@ -7,3 +7,4 @@
  * same files individually and ignores this entry.
  */
 import './dispatch-guard.test.mjs'
+import './dispatcher-rules.test.mjs'
