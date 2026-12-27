@@ -8,3 +8,4 @@
  */
 import './dispatch-guard.test.mjs'
 import './dispatcher-rules.test.mjs'
+import './tool-catalog.test.mjs'
