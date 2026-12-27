@@ -49,7 +49,7 @@ const R5_MARKERS = ['[事实锚定]', '[UNVERIFIED]', '待验证清单']
 
 const R6_MARKERS = ['[结算诊断]', '[完成前验证门]', '[Critic ≠ Verifier]', '[结论附证]']
 
-const CLAUSE_MARKERS = ['不给自己写 brief', '按周期计的配额', '路由继承被拒', '过度拆解']
+const CLAUSE_MARKERS = ['不给自己写 brief', '按周期计的配额', '路由继承被拒', '过度拆解', '内存账含 PTC 常驻进程']
 
 const IDENTITY = 'identity DISPATCHER_RULES_WITH_APPENDIX === DISPATCHER_RULES + newline + DISPATCHER_RULES_APPENDIX'
 

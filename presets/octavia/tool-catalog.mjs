@@ -191,7 +191,6 @@ export const CURATED_TOOL_SUMMARIES = new Map([
   ['skill', 'Load the full instructions of one session skill (`name`); call it before acting on a task that names or matches a skill.'],
   ['tool_activate', 'Load one paged tool namespace back onto the wire and into the generated SDK (`namespace`, exactly as the catalog names it).'],
   ['fact_register', 'Pin one key fact into the working context (`fact`, optional `tag`), or unpin with `revoke`; at most twelve short facts stay pinned.'],
-  ['ralph', 'Run a foreground fresh-agent Ralph loop toward one immutable objective (`objective`, optional `maxRounds`); only when the human explicitly asks for it.'],
   ['list_mcp_resources', 'List the resources an MCP server exposes (`server`, optional `cursor`).'],
   ['list_mcp_resource_templates', 'List the parameterized resource URI templates of one MCP server (`server`, optional `cursor`).'],
   ['read_mcp_resource', 'Read one MCP resource by URI from the named server (`server`, `uri`).'],

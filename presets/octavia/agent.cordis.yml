@@ -153,7 +153,9 @@
 
 # `compaction-basic` reads `toolResultPrune` from this realm.
 # `tokenMeter` stays on the host plane so its per-session projections outlive
-# preset mounts.
+# preset mounts. DSH 0.4.0 raises the pressure trigger (thresholdRatio 0.9,
+# headroomTokens 32768, no output-cap deduction); the preset deliberately
+# inherits those defaults, so long delegating sessions compact later.
 - id: compaction
   name: cordis:group
   group: true
@@ -177,13 +179,10 @@
 
 # The subagent registry and report setup stay on the host plane because both are
 # process singletons; one report setup per preset would register `report` again
-# in every live session. Workflow rows share this entry-local realm because only
-# agent code consumes them.
+# in every live session.
 - id: delegation
   name: cordis:group
   group: true
-  isolate:
-    workflowEngine: true
   config:
     - id: tool-subagent-control
       name: '@deepseek-ai/dsh-tool-subagent-control'
@@ -201,14 +200,12 @@
         toolName: subagent
         modelSelection: true
         modelDiscovery: true
-        backgroundMode: continuable
 
     - id: tool-subagent-fork
       name: '@deepseek-ai/dsh-tool-subagent'
       config:
         provider: fork
         toolName: subagent_fork
-        backgroundMode: continuable
 
     - id: tool-subagent-codex
       name: '@deepseek-ai/dsh-tool-subagent'
@@ -216,7 +213,6 @@
       config:
         provider: codex
         toolName: subagent_codex
-        enableRunInBackground: false
         maxDepth: provider-managed
 
     - id: tool-subagent-claude-code
@@ -225,25 +221,12 @@
       config:
         provider: claude-code
         toolName: subagent_claude_code
-        enableRunInBackground: false
         maxDepth: provider-managed
 
-    - id: workflow-ptc
-      name: '@deepseek-ai/dsh-workflow-ptc'
-      config:
-        provider: spawn
-
-    # Keep workflow disabled: `run_code` is the sole model-authored orchestration surface.
-    - id: tool-workflow
-      name: '@deepseek-ai/dsh-tool-workflow'
-      disabled: true
-
-    - id: tool-ralph
-      name: '@deepseek-ai/dsh-tool-ralph'
-      config:
-        subagentProvider: spawn
-        maxRounds: 64
-
+    # DSH 0.3.0-rc.3 removed the workflow and Ralph tools and their engine; the
+    # preset kept a load-time shim that dropped these rows on such hosts, and
+    # drops both the shim and the rows now that >=0.4.0-rc.1 is the floor.
+    # `run_code` plus `subagent` are the only orchestration surfaces.
 
 - id: tool-ask-user
   name: '@deepseek-ai/dsh-tool-ask-user'

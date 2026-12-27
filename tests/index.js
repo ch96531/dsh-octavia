@@ -9,5 +9,6 @@
 import './dispatch-guard.test.mjs'
 import './dispatcher-rules.test.mjs'
 import './fact-ledger.test.mjs'
+import './preset-composition.test.mjs'
 import './subagent-routes.test.mjs'
 import './tool-catalog.test.mjs'

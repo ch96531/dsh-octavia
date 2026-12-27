@@ -14,6 +14,8 @@ DeepSeek Harness 的 agent 预设插件：**octavia**——并行协调程序员
 
 ## 安装
 
+要求 DeepSeek Harness `>= 0.4.0-rc.1`（`peerDependencies`）：预设按 0.4.0 的宿主契约编写——`remote:agentPresets` 关联服务键、已移除的 workflow/Ralph 行不再出现在 `agent.cordis.yml`、`run_code` 常驻进程计入 R-T 资源闸门。0.3.0-rc.4 及更早宿主上不保证可用。
+
 本仓库用 `scripts/build-package.mjs` 打包，产物统一放在 `publish/`（文件名 `dsh-octavia-<version>.tgz`，含 lib / presets / locale / cordis.patch.yml / 许可与声明文件）。
 
 在 DeepSeek Harness 里装（两种方式任选）：
@@ -79,7 +81,7 @@ npm run check:rules                         # 规则锚点自检（见 scripts/c
 node scripts/check-dispatcher-rules.mjs --self-test   # 验证缺锚点时确实报错
 ```
 
-`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、subagent-routes 纯函数、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）。
+`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、subagent-routes 纯函数、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）、preset 组合回归（已退役的 workflow/Ralph 行、ralph 工具摘要与无效 subagent 配置键不得回归，宿主声明不再带退役包垫片，client inject 用 `remote:agentPresets` 冒号键）。
 
 测试不进发布包：`package.json` 的 `files` 只含 `lib/**/*.js`、`presets`、`locale` 等，`npm pack` 不会带上 `tests/` 与 `scripts/`。
 
