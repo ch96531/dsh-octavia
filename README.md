@@ -75,7 +75,7 @@ scripts\release.cmd --dry-run    :: 只检查不落盘
 
 `scripts/release.cmd` 以 CRLF 存储（`.gitattributes` 固定 `*.cmd text eol=crlf`），开头 `setlocal`，结尾 `exit /b %EXITCODE%` 透传 `pack.mjs` 的退出码；只有不带参数且未定义环境变量 `OCTAVIA_NO_PAUSE` 时才 `pause`——双击会停住看结果，自动化调用（带参数或设置 `OCTAVIA_NO_PAUSE=1`）不会挂起。未知参数同样会被 `pack.mjs` 拒绝。
 
-## 测试
+## 测试与 CI
 
 零依赖：只用 Node 内置的 `node:test`，不引入任何测试框架。测试要求 **Node 24**：`npm test` 走 `node --test tests/` 的目录聚合入口，`tests/index.js` 依赖 Node 24 的目录语义。构建脚本同样零依赖，并在 Node 24 上验证；宿主 DSH 0.4.0-rc.1 的锁文件记录 engines 为 `node: ^24.22.3 || >=26.13.1`。
 
@@ -91,6 +91,7 @@ npm run pack:dry-run                        # 只读打包预检（报告 25 项
 
 测试不进发布包：`package.json` 的 `files` 只含 `lib/**/*.js`、`presets`、`locale` 等，`npm pack` 不会带上 `tests/` 与 `scripts/`。
 
+CI：`.github/workflows/ci.yml` 在 push / pull_request 上跑 `ubuntu-latest` + Node 24，依次执行 `npm test`、`npm run check:rules`、`node scripts/check-dispatcher-rules.mjs --self-test`、`npm run check:syntax`、`npm run pack:dry-run`。测试零依赖，因此没有 install 步骤。
 
 ## 结构
 

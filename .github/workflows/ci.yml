@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Tests
+        run: npm test
+      - name: Dispatcher rule anchors
+        run: npm run check:rules
+      - name: Dispatcher rule anchor self-test
+        run: node scripts/check-dispatcher-rules.mjs --self-test
+      - name: Syntax check
+        run: npm run check:syntax
+      - name: Packaging dry run
+        run: npm run pack:dry-run
