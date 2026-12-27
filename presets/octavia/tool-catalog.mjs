@@ -763,9 +763,11 @@ export function apply(ctx, config) {
   // cannot lift each other's filters or leak stale state.
   const agentPaging = new WeakMap()
 
-  // A PTC root exposes only `run_code`; cache parsed SDK bindings so paging can
-  // still see preset-scoped tools.
-  const agentSdkSurface = new WeakMap()
+  // A PTC root exposes only `run_code`; pin the pre-restriction full surface
+  // per agent so paging keeps a stable view. The `tools:sdk` section of a
+  // restricted step renders only the admitted slice, so reading it back would
+  // flip the restriction every step.
+  const agentPagingSurface = new WeakMap()
 
   const clearScopePaging = (agent) => {
     const state = agentPaging.get(agent)
@@ -954,7 +956,7 @@ export function apply(ctx, config) {
         globalEntries = []
       }
     }
-    const cached = agent === undefined ? undefined : agentSdkSurface.get(agent)
+    const cached = agent === undefined ? undefined : agentPagingSurface.get(agent)
     const merged = mergeSchemasByName(globalEntries, cached)
     return merged.length > 0 ? merged : undefined
   }
@@ -968,7 +970,7 @@ export function apply(ctx, config) {
   // Release the restriction with the agent so a recycled key cannot inherit it.
   ctx.on('agent/disposed', ({ agent }) => {
     agentCatalogState.delete(agent)
-    agentSdkSurface.delete(agent)
+    agentPagingSurface.delete(agent)
     clearScopePaging(agent)
   })
 
@@ -996,6 +998,7 @@ export function apply(ctx, config) {
     publishWirePresentation(agent, effectivePresentation)
 
     syncBeforeAssembly(agent)
+    const restrictionInstalled = agent !== undefined && agentPaging.has(agent)
 
     const assembled = await next()
 
@@ -1009,7 +1012,15 @@ export function apply(ctx, config) {
         : (typeof assembled?.prompt === 'string' && hasToolsSdkSurface(assembled.prompt) ? assembled.prompt : undefined)
       const parsed = sdkText === undefined ? undefined : parseToolsSdkSurface(sdkText)
       if (parsed !== undefined) {
-        agentSdkSurface.set(agent, parsed)
+        if (restrictionInstalled) {
+          // A restricted step renders only its admitted slice; union it with
+          // the pinned full surface so the paging view never shrinks.
+          agentPagingSurface.set(agent, mergeSchemasByName(parsed, agentPagingSurface.get(agent)))
+        } else {
+          // Without a restriction the parsed SDK is the authoritative full
+          // surface, so removals are picked up.
+          agentPagingSurface.set(agent, parsed)
+        }
         surface = parsed
       }
     }

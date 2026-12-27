@@ -89,7 +89,7 @@ test('parseToolsSdkSurface returns [] for a preamble-only SDK fence and undefine
   assert.equal(parseToolsSdkSurface(42), undefined)
 })
 
-test('parseToolsSdkSections restores host-escaped descriptions and keeps backslash/backtick names', () => {
+test('parseToolsSdkSurface restores host-escaped descriptions and keeps backslash/backtick names', () => {
   const text = [
     'Available `run_code` tool `hash`:',
     '',

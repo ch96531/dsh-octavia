@@ -61,7 +61,8 @@ test('str_replace_editor passes only with command view while plan mode is active
   assert.equal(deny({ toolName: 'str_replace_editor', args: { command: 'view' } }), undefined)
   const reason = deny({ toolName: 'str_replace_editor', args: { command: 'str_replace' } })
   assert.ok(typeof reason === 'string' && reason.startsWith('PLAN_APPROVAL_REQUIRED'))
-  assert.ok(deny({ toolName: 'str_replace_editor', args: {} }).startsWith('PLAN_APPROVAL_REQUIRED'))
+  const empty = deny({ toolName: 'str_replace_editor', args: {} })
+  assert.ok(typeof empty === 'string' && empty.startsWith('PLAN_APPROVAL_REQUIRED'))
 })
 
 test('plan mode inactive allows write', () => {
@@ -118,6 +119,46 @@ test('pure foreground sleep with running children is denied; background sleep is
   assert.ok(typeof sleep === 'string' && sleep.startsWith('ACTIVE_CHILD_SLEEP_FORBIDDEN'))
   assert.equal(dispatchDenialReason({ agent, toolName: 'bash', args: { command: 'sleep 5', run_in_background: true }, ctx: {}, hasRunningChildren }), undefined)
   assert.equal(dispatchDenialReason({ agent, toolName: 'bash', args: { command: 'echo hi' }, ctx: {}, hasRunningChildren }), undefined)
+})
+
+test('isPureSleepCommand sees through pipelines, logical operators and harmless sinks', () => {
+  assert.equal(isPureSleepCommand('sleep 30 | Out-Null'), true)
+  assert.equal(isPureSleepCommand('sleep 30 | cat | more'), true)
+  assert.equal(isPureSleepCommand('sleep 30 > $null'), true)
+  assert.equal(isPureSleepCommand('ls > $null'), false)
+  assert.equal(isPureSleepCommand('sleep 30 > $null 2>&1'), true)
+  assert.equal(isPureSleepCommand('sleep 30 2>&1 | Out-Null'), true)
+  assert.equal(isPureSleepCommand('sleep 30 | Out-Null | true'), true)
+  assert.equal(isPureSleepCommand('sleep 30 | tee out.txt'), false)
+  assert.equal(isPureSleepCommand('sleep 30 || true'), true)
+  assert.equal(isPureSleepCommand('sleep 30 || Start-Sleep -Seconds 2'), true)
+  assert.equal(isPureSleepCommand('sleep 30 || ls'), false)
+  assert.equal(isPureSleepCommand('sleep 30 && Write-Output ok'), true)
+  assert.equal(isPureSleepCommand('sleep 30; Start-Sleep -Milliseconds 500 | Out-Null'), true)
+  assert.equal(isPureSleepCommand('sleep 30\nWrite-Host done'), true)
+  assert.equal(isPureSleepCommand('sleep 30 | Out-Null; ls'), false)
+  assert.equal(isPureSleepCommand('Out-Null'), false)
+  assert.equal(isPureSleepCommand('sleep 30 &'), false)
+  assert.equal(isPureSleepCommand('timeout /t 5 | Out-Null'), true)
+  assert.equal(isPureSleepCommand('ping -n 3 localhost | Out-Null'), true)
+  assert.equal(isPureSleepCommand(undefined), false)
+})
+
+test('wait with running children denies pipelines and operator forms; real work and background pass', () => {
+  const hasRunningChildren = () => true
+  const decide = (command, extra = {}) => dispatchDenialReason({
+    agent, toolName: 'bash', args: { command }, ctx: {}, hasRunningChildren, ...extra,
+  })
+  for (const command of ['sleep 30', 'sleep 30 | Out-Null', 'sleep 30 || true', 'sleep 30 && echo ok', 'sleep 30 2>&1 | Out-Null']) {
+    const reason = decide(command)
+    assert.ok(typeof reason === 'string' && reason.startsWith('ACTIVE_CHILD_SLEEP_FORBIDDEN'), command + ': ' + reason)
+  }
+  assert.equal(decide('sleep 30 | tee out.txt'), undefined)
+  assert.equal(decide('sleep 30 &'), undefined)
+  // Without running children every wait is allowed.
+  for (const command of ['sleep 30', 'sleep 30 | Out-Null', 'sleep 30 || true', 'sleep 30 && echo ok']) {
+    assert.equal(decide(command, { hasRunningChildren: () => false }), undefined, command)
+  }
 })
 
 test('hasRunningChildSubagent falls back to the subagents list and fails open on errors', () => {

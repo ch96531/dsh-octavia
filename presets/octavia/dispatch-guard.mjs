@@ -158,24 +158,57 @@ function isNoopStatement(statement) {
   return NOOP_COMMAND_PATTERN.test(statement) || COMMENT_COMMAND_PATTERN.test(statement)
 }
 
+/** Pipeline sinks and redirect-only segments that discard or forward output harmlessly. */
+const PIPELINE_SINK_PATTERN = /^(?:Out-Null|cat|more)$/i
+const NULL_REDIRECT_PATTERN = /^(?:\d?>|&>?)\s*(?:\$null|NUL\b|\/dev\/null)\s*$/i
+const STREAM_REDIRECT_PATTERN = /^(?:\d?>&\d|2>&1)$/i
+const TRAILING_REDIRECTS_PATTERN = /(?:\s+(?:\d?>&\d|\d?>(?:&\d|\s*(?:\$null|NUL\b|\/dev\/null))))+$/i
+
+function isPipelineNoop(part) {
+  if (isNoopStatement(part)) return true
+  return PIPELINE_SINK_PATTERN.test(part)
+    || NULL_REDIRECT_PATTERN.test(part)
+    || STREAM_REDIRECT_PATTERN.test(part)
+}
+
+/** `wait`, `noop`, or `work` for one pipeline stage; redirects never hide real work. */
+function stageKind(stage) {
+  if (WAIT_COMMAND_PATTERN.test(stage)) return 'wait'
+  const bare = stage.replace(TRAILING_REDIRECTS_PATTERN, '').trim()
+  if (bare !== stage && WAIT_COMMAND_PATTERN.test(bare)) return 'wait'
+  if (isPipelineNoop(stage)) return 'noop'
+  return 'work'
+}
+
 /**
  * A command is a pure wait only when every statement waits or is harmless;
- * any real work must pass through.
+ * any real work must pass through. Statements split on `;`, `||`, `&&`, and
+ * newlines (`||` before `&&`); pipelines split on a single `|` and count as a
+ * wait when every stage waits or is a harmless sink and at least one stage
+ * waits. A trailing `&` is not a wait because a background command does not
+ * block the caller.
  */
 export function isPureSleepCommand(command) {
   if (typeof command !== 'string') return false
   const statements = command
-    .split(/;|&&|\n/u)
+    .split(/\|\||&&|;|\n/u)
     .map(statement => statement.trim())
     .filter(statement => statement.length > 0)
   if (statements.length === 0) return false
   let sawWait = false
   for (const statement of statements) {
-    if (WAIT_COMMAND_PATTERN.test(statement)) {
-      sawWait = true
-      continue
+    const stages = statement
+      .split('|')
+      .map(stage => stage.trim())
+      .filter(stage => stage.length > 0)
+    if (stages.length === 0) return false
+    let statementWaits = false
+    for (const stage of stages) {
+      const kind = stageKind(stage)
+      if (kind === 'work') return false
+      if (kind === 'wait') statementWaits = true
     }
-    if (!isNoopStatement(statement)) return false
+    if (statementWaits) sawWait = true
   }
   return sawWait
 }

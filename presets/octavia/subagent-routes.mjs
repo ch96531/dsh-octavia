@@ -1,11 +1,10 @@
 /**
  * SPDX-License-Identifier: Apache-2.0
  * Adapted from dsh-liangshen (https://github.com/zhu1090093659/dsh-web, Apache-2.0); see NOTICE.
- * Enforce the session route allowlist for explicit, inherited, and forked
- * delegations. Missing policy, registry, or probe data fails open.
+ * Enforce the host model-selection allowlist (the live `subagentModelSelection`
+ * service) for explicit, inherited, and forked delegations. A missing service,
+ * allowlist, or probe data fails open.
  */
-
-import { sessionEvents } from './paging.mjs'
 
 export const name = 'octavia-subagent-routes'
 
@@ -15,16 +14,10 @@ export const name = 'octavia-subagent-routes'
  */
 export const inject = ['tools']
 
-export const POLICY_EVENT = 'subagent/model-selection-policy'
-
 export const DEFAULT_EXPLICIT_TOOLS = ['subagent']
 
 /** `subagent_fork` exposes no route fields, so it is policed as inherit-only. */
 export const DEFAULT_INHERIT_TOOLS = ['subagent_fork']
-
-export const MAX_ANCESTOR_DEPTH = 8
-
-export const MAX_POLICY_SCAN = 256
 
 function asString(value) {
   return typeof value === 'string' && value.length > 0 ? value : undefined
@@ -32,51 +25,6 @@ function asString(value) {
 
 function asRecord(value) {
   return typeof value === 'object' && value !== null && !Array.isArray(value) ? value : undefined
-}
-
-export function parseAllowedRoutes(data) {
-  const record = asRecord(data)
-  if (record === undefined) return undefined
-  const entries = record['allowedModels']
-  if (!Array.isArray(entries)) return undefined
-  const routes = []
-  for (const entry of entries) {
-    const route = asRecord(entry)
-    const provider = asString(route?.['provider'])
-    const model = asString(route?.['model'])
-    if (provider === undefined || model === undefined) return undefined
-    routes.push({ provider, model })
-  }
-  return routes
-}
-
-/**
- * Scan only the early durable events for policy. An unreadable or absent log
- * means no policy, which is the fail-open result.
- */
-export function policyRoutesOf(session) {
-  if (session === undefined || session === null) return undefined
-  if (typeof session.eventAt === 'function') {
-    for (let seq = 0; seq < MAX_POLICY_SCAN; seq += 1) {
-      let event
-      try {
-        event = session.eventAt(seq)
-      } catch {
-        return undefined
-      }
-      if (event === undefined) return undefined
-      if (event?.type !== POLICY_EVENT) continue
-      const routes = parseAllowedRoutes(event.data)
-      if (routes !== undefined) return routes
-    }
-    return undefined
-  }
-  for (const event of sessionEvents(session).slice(0, MAX_POLICY_SCAN)) {
-    if (event?.type !== POLICY_EVENT) continue
-    const routes = parseAllowedRoutes(event.data)
-    if (routes !== undefined) return routes
-  }
-  return undefined
 }
 
 function normalizeRoutes(entries) {
@@ -92,7 +40,7 @@ function normalizeRoutes(entries) {
   return routes
 }
 
-/** A mounted live service is authoritative; its failure fails open without stale-event fallback. */
+/** The live service is authoritative; an absent or failing one fails open. */
 export function liveServiceRoutes(service) {
   if (typeof service?.allowedRoutes !== 'function') {
     return { handled: false, routes: undefined }
@@ -121,28 +69,6 @@ export function liveServiceDefaultRoute(service) {
   return provider !== undefined && model !== undefined ? { provider, model } : undefined
 }
 
-/**
- * Walk only delegation-created parent links so an unrelated parent session
- * cannot impose an allowlist on this agent.
- */
-export function authorizedRoutesFor(agent, sessions) {
-  let session = agent?.session
-  for (let depth = 0; depth < MAX_ANCESTOR_DEPTH && session !== undefined; depth += 1) {
-    const recorded = policyRoutesOf(session)
-    if (recorded !== undefined) return recorded
-    const header = asRecord(session?.header)
-    if (header?.['origin'] !== 'subagent') return undefined
-    const parentId = asString(header['parentSession'])
-    if (parentId === undefined || typeof sessions?.get !== 'function') return undefined
-    try {
-      session = sessions.get(parentId)
-    } catch {
-      return undefined
-    }
-  }
-  return undefined
-}
-
 /** The latest request header owns the inherited route after a model switch. */
 export function inheritedRouteOf(agent) {
   let header
@@ -167,7 +93,7 @@ export function routesInclude(routes, provider, model) {
 
 export function authorizedRoutesText(routes) {
   const list = Array.isArray(routes) ? routes : []
-  if (list.length === 0) return 'no route is authorized (the Session allowlist is empty)'
+  if (list.length === 0) return 'no route is authorized (the Host model-selection allowlist is empty)'
   return list.map(route => `"${route.provider}/${route.model}"`).join(', ')
 }
 
@@ -230,10 +156,10 @@ export function inheritedReason(toolName, inherited, allowed) {
   const route = inherited.provider === undefined || inherited.model === undefined
     ? 'the calling agent\'s route'
     : `"${inherited.provider}/${inherited.model}"`
-  return `subagent model selection: "${toolName}" keeps its child on ${route}, which this Session's allowlist `
+  return `subagent model selection: "${toolName}" keeps its child on ${route}, which the Host model-selection allowlist `
     + `does not authorize, so it is unavailable for now. Its child cannot be re-routed, so either delegate through a `
     + `tool that exposes provider and model — passing one of ${authorizedRoutesText(allowed)} — or continue on an `
-    + `authorized model for this Session, after which "${toolName}" works again.`
+    + `authorized model, after which "${toolName}" works again.`
 }
 
 /** An unreadable inherited route is left to the harness rather than guessed. */
@@ -250,18 +176,18 @@ export function missingPairReason(toolName, named, inherited, allowed) {
     : `names only ${named.provider === undefined ? 'model' : 'provider'}`
   return `subagent model selection: the call to "${toolName}" ${half}, so the child would run on `
     + `${inherited.provider === undefined || inherited.model === undefined ? 'the parent route' : `"${inherited.provider}/${inherited.model}"`}, `
-    + `which this Session's allowlist does not authorize. Pass an authorized provider and model — ${authorizedRoutesText(allowed)} — `
+    + `which the Host model-selection allowlist does not authorize. Pass an authorized provider and model — ${authorizedRoutesText(allowed)} — `
     + `with an optional reasoning_effort.`
 }
 
 export function unauthorizedReason(toolName, provider, model, allowed) {
   return `subagent model selection: the model this call to "${toolName}" selected ("${provider}/${model}") is not on the `
-    + `Session allowlist. Pass an authorized provider and model — ${authorizedRoutesText(allowed)} — with an optional reasoning_effort.`
+    + `Host model-selection allowlist. Pass an authorized provider and model — ${authorizedRoutesText(allowed)} — with an optional reasoning_effort.`
 }
 
 export function delegationDenialReason(input) {
   const {
-    agent, toolName, args, sessions,
+    agent, toolName, args,
     modelSelection,
     getModelSelection,
     explicitToolNames = DEFAULT_EXPLICIT_TOOLS,
@@ -272,7 +198,8 @@ export function delegationDenialReason(input) {
   if (mode === undefined) return undefined
   const liveService = typeof getModelSelection === 'function' ? getModelSelection() : modelSelection
   const live = liveServiceRoutes(liveService)
-  const allowed = live.handled ? live.routes : authorizedRoutesFor(agent, sessions)
+  // No live service (or an unreadable allowlist) keeps the harness's own behavior.
+  const allowed = live.handled ? live.routes : undefined
   if (allowed === undefined) return undefined
   const named = namedRouteOf(args)
   const complete = named.provider !== undefined && named.model !== undefined
@@ -308,24 +235,41 @@ export function installSubagentRoutes(ctx, config = {}) {
   if (typeof tools?.guard !== 'function') return undefined
   const explicitToolNames = Array.isArray(config.explicitTools) ? config.explicitTools : DEFAULT_EXPLICIT_TOOLS
   const inheritToolNames = Array.isArray(config.inheritTools) ? config.inheritTools : DEFAULT_INHERIT_TOOLS
-  // J-g: resolve the sessions service lazily. Capturing it once at install time
-  // made a plugin installed before `sessions` mounted fail open forever.
-  // (When the service is still absent at call time the guard stays fail-open
-  // by design, matching the host's own delegation behavior.)
-  const sessions = typeof ctx?.get === 'function'
-    ? { get(id) { const service = ctx.get('sessions'); return typeof service?.get === 'function' ? service.get(id) : undefined } }
-    : undefined
+  // Resolve the live service lazily: capturing it once at install time made a
+  // plugin installed before `subagentModelSelection` mounted fail open forever.
+  // When the service is still absent at call time the guard stays fail-open,
+  // matching the host's own delegation behavior, and warns once.
   const getModelSelection = typeof ctx?.get === 'function' ? () => ctx.get('subagentModelSelection') : undefined
-  return tools.guard(execution => delegationDenialReason({
-    agent: execution?.agent,
-    toolName: execution?.name,
-    args: execution?.arguments,
-    sessions,
-    getModelSelection,
-    explicitToolNames,
-    inheritToolNames,
-    probe: (agent, toolName) => routeParameterProbe(tools, agent, toolName, execution?.definition),
-  }))
+  let warnedAbsent = false
+  const warnServiceAbsent = () => {
+    if (warnedAbsent) return
+    warnedAbsent = true
+    try {
+      ctx?.logger?.warn?.(`${name}: delegation tools are called while the subagentModelSelection service is absent — the route guard stays fail-open`)
+    } catch {
+    }
+  }
+  return tools.guard((execution) => {
+    const reason = delegationDenialReason({
+      agent: execution?.agent,
+      toolName: execution?.name,
+      args: execution?.arguments,
+      getModelSelection,
+      explicitToolNames,
+      inheritToolNames,
+      probe: (agent, toolName) => routeParameterProbe(tools, agent, toolName, execution?.definition),
+    })
+    if (delegationModeOf(execution?.name, explicitToolNames, inheritToolNames) !== undefined) {
+      let service
+      try {
+        service = typeof getModelSelection === 'function' ? getModelSelection() : undefined
+      } catch {
+        service = undefined
+      }
+      if (service === undefined || asRecord(service) === undefined) warnServiceAbsent()
+    }
+    return reason
+  })
 }
 
 export function apply(ctx, config = {}) {

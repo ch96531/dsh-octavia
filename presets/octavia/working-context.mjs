@@ -20,6 +20,7 @@ import {
 } from './paging.mjs'
 
 import { applyFactLedgerEvent, renderLedgerField } from './fact-ledger.mjs'
+import { planModeEffectiveActive } from './dispatch-guard.mjs'
 
 export const name = 'octavia-working-context'
 
@@ -85,8 +86,14 @@ export function renderWorkingContext(events, options) {
     }
   }
 
+  // A live boolean from the guard's plan-mode resolution wins over the durable
+  // fold; `undefined` keeps the durable-only behavior.
+  const livePlan = options?.planModeActive
+  const hasLivePlan = typeof livePlan === 'boolean'
   const fields = []
-  if (plan.seen) fields.push(`plan mode: ${plan.active ? 'on' : 'off'}`)
+  if (plan.seen || hasLivePlan) {
+    fields.push(`plan mode: ${(hasLivePlan ? livePlan : plan.active) ? 'on' : 'off'}`)
+  }
 
   if (sawActivation) {
     const { active } = replayActivations(list, maxActive, patterns, errored, idleReclaim)
@@ -147,6 +154,7 @@ export function apply(ctx, config) {
       pagedToolPatterns,
       maxActiveNamespaces,
       idleReclaimSteps,
+      planModeActive: planModeEffectiveActive(agent, ctx),
     })
 
     // Inject nothing for an empty projection; shared reconciliation ages out the
