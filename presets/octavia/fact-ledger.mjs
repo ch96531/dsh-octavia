@@ -74,25 +74,25 @@ export function apply(ctx) {
     // This log-only tool stays callable inside remote SSH execution hosts.
     host: 'independent',
     description: [
-      'Pin one key fact into this session working context — the line the runtime projects next to the newest message every step. Use it for the facts a long session must not lose: a hard user constraint, a confirmed architecture decision, a path that already failed.',
-      `A fact is one short line (<= ${MAX_FACT_CHARS} chars); at most ${MAX_FACTS} stay pinned, the oldest dropping off. Pass the same text again to no-op; pass the revoke field with a fact tag (or its exact text) to unpin everything under it.`,
-      'Pin sparingly: the register rides the guaranteed-attention window, and flooding it dilutes every other fact.',
-      'A pinned fact is an anchor, not current state: it is republished verbatim, so a fact whose subject later changed reads exactly as fresh as it did when pinned. Before planning on a fact, re-read its subject if that subject moved; once the subject is settled, revoke the entry instead of leaving a stale line pinned.',
+      'Pin one key fact into this session\'s working context (projected beside the newest message every step). Use for facts a long session must not lose: a hard user constraint, a confirmed architecture decision, a path that already failed.',
+      `One short line (<= ${MAX_FACT_CHARS} chars); at most ${MAX_FACTS} pinned, oldest dropped. Same text again = no-op; pass the revoke field with a fact tag (or its exact text) to unpin everything under it.`,
+      'Pin sparingly: the register rides the guaranteed-attention window; flooding it dilutes the rest.',
+      'A pin is an anchor, not current state: it is republished verbatim, so a stale fact reads as fresh. If its subject moved, re-read before planning on it; once settled, revoke it.',
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
         fact: {
           type: 'string',
-          description: 'The single-line fact to pin (for example "User requires TypeScript strict mode, no any"). Omit when revoking.',
+          description: 'The single-line fact to pin (e.g. "User requires TypeScript strict mode, no any"). Omit when revoking.',
         },
         tag: {
           type: 'string',
-          description: 'An optional short tag naming the fact\'s topic (for example "constraints", "auth-decision") so it can be revoked by tag later.',
+          description: 'Optional short topic tag (e.g. "constraints", "auth-decision") for revoking later.',
         },
         revoke: {
           type: 'string',
-          description: 'Revoke every pinned fact under this tag (or matching this exact text). When set, the fact field is ignored.',
+          description: 'Unpin every fact under this tag (or matching exact text). When set, fact is ignored.',
         },
       },
       additionalProperties: false,

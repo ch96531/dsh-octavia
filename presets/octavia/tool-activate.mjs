@@ -123,17 +123,17 @@ export function apply(ctx, config) {
     // This log-only meta-tool stays callable inside remote SSH execution hosts.
     host: 'independent',
     description: [
-      `Load one paged tool namespace back into this session's reach — onto the wire, and the generated SDK along with it. The session catalog summarizes the paged namespaces; activating one makes its tools callable from the next request on.`,
-      `At most ${maxActiveNamespaces} namespaces stay active at once: activating beyond the cap evicts the least recently used namespace back to the catalog summary.`,
+      `Load one paged tool namespace back onto the wire and into the generated SDK. The session catalog summarizes the paged namespaces; activating one makes its tools callable from the next request on.`,
+      `At most ${maxActiveNamespaces} namespaces stay active; going over evicts the least recently used back to the catalog summary.`,
       ...(idleReclaimSteps > 0 ? [`Idle namespaces (no successful call for ${idleReclaimSteps} steps) are reclaimed at the next activation or compaction, never mid-turn; a reclaimed namespace returns to the catalog summary and can be activated again.`] : []),
-      'The target must be a paged, currently inactive namespace exactly as the catalog names it.',
+      'Target must be a paged, currently inactive namespace exactly as the catalog names it.',
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
         namespace: {
           type: 'string',
-          description: 'The paged namespace to activate, exactly as the catalog names it (for example "codegraph" for mcp__codegraph__* tools, or "task_board" for task_board_* tools).',
+          description: 'The paged namespace to activate, exactly as the catalog names it (e.g. "codegraph" for mcp__codegraph__* tools, "task_board" for task_board_* tools).',
         },
       },
       required: ['namespace'],
