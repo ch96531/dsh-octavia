@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /**
  * Rule-text anchors: the dispatcher rule headings, persona prefixes, hard
- * limits and identity that the prompt assembly relies on, plus the
- * withDispatcherRules composition in minimal-prompt. The anchor lists come
- * from the checker itself so the two can never drift apart.
+ * limits, section-scoped anchors and Windows appendix markers that the prompt
+ * assembly relies on, plus the withDispatcherRules composition in
+ * minimal-prompt. The anchor lists come from the checker itself so the two
+ * can never drift apart.
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { DISPATCHER_RULES, DISPATCHER_RULES_APPENDIX, DISPATCHER_RULES_WITH_APPENDIX } from '../presets/octavia/dispatcher-rules.mjs'
 import { DISPATCHER_RULES_HEADING, FILE_TOUCH_TOOL_NAMES, PERSONA_SECTION_NAMES, isMcpOnDemandToolsSection, resolveDshHome, withDispatcherRules } from '../presets/octavia/minimal-prompt.mjs'
-import { HARD_CONSTRAINTS, PREAMBLE_MARKERS, SECTION_HEADINGS, findMissingAnchors } from '../scripts/check-dispatcher-rules.mjs'
+import { APPENDIX_MARKERS, HARD_CONSTRAINTS, PREAMBLE_MARKERS, SECTION_ANCHORS, SECTION_HEADINGS, findMissingAnchors } from '../scripts/check-dispatcher-rules.mjs'
 
 test('dispatcher rules keep every named section heading in order', () => {
   const headings = DISPATCHER_RULES.split('\n').filter(line => line.startsWith('## '))
@@ -108,4 +109,60 @@ test('the anchor checker names a deleted reviewer-brief clause', () => {
   const missing = findMissingAnchors(broken)
   assert.ok(missing.some(item => item.includes('限 diff 范围')), JSON.stringify(missing))
   assert.ok(missing.some(item => item.includes('写死维度清单')), JSON.stringify(missing))
+})
+
+test('every dispatcher section from R0 to R9 has its own anchor group', () => {
+  assert.deepEqual(SECTION_ANCHORS.map(section => section.first), ['## R0', '## R-G', '## R1', '## R-T', '## R2', '## R3', '## R4', '## R5', '## R6', '## R-W', '## R7', '## R8', '## R9'])
+  for (const section of SECTION_ANCHORS) {
+    assert.ok(section.markers.length >= 2, 'too few anchors for ' + section.first)
+  }
+})
+
+test('appendix markers live inside the Windows appendix', () => {
+  for (const marker of APPENDIX_MARKERS) {
+    assert.ok(DISPATCHER_RULES_APPENDIX.includes(marker), 'missing appendix marker ' + marker)
+  }
+  assert.ok(APPENDIX_MARKERS.includes('[Windows 本机附则]'))
+  assert.ok(APPENDIX_MARKERS.includes('cmd.exe /c winscript\\build.cmd'))
+})
+
+test('R0 anchors are scoped to the R0 section', () => {
+  const broken = DISPATCHER_RULES_WITH_APPENDIX.replace('[执行经济]', '')
+  assert.deepEqual(findMissingAnchors(broken), ['## R0 anchor [执行经济]'])
+  const moved = broken + '\n[执行经济]'
+  assert.ok(findMissingAnchors(moved).includes('## R0 anchor [执行经济]'))
+})
+
+test('the anchor checker names deleted anchors across R1 to R9 and R-W', () => {
+  const cases = [
+    ['## R1', '- Fan-out：'],
+    ['## R2', '- [Unlisted]'],
+    ['## R3', '给完整 brief，然后等证据'],
+    ['## R4', '不注入自定义人格'],
+    ['## R5', '[紧凑增量 brief]'],
+    ['## R6', '[干净的 hand_back 不算失败]'],
+    ['## R-W', '[提问] 缺决策就发一次 ask_user_question'],
+    ['## R7', '[删句测试]'],
+    ['## R8', '绝不做结转'],
+    ['## R9', '子代理不进不出计划模式'],
+  ]
+  for (const [section, marker] of cases) {
+    const broken = DISPATCHER_RULES_WITH_APPENDIX.replace(marker, '')
+    assert.notEqual(broken, DISPATCHER_RULES_WITH_APPENDIX, marker)
+    const missing = findMissingAnchors(broken)
+    assert.ok(missing.includes(section + ' anchor ' + marker), section + ' / ' + marker + ' -> ' + JSON.stringify(missing))
+  }
+})
+
+test('appendix markers are not satisfied by the rules body', () => {
+  const marker = 'cmd.exe /c winscript\\build.cmd'
+  const moved = DISPATCHER_RULES_WITH_APPENDIX.replace(marker, '').replace('## R0 · 复杂度分诊', '## R0 · 复杂度分诊\n' + marker)
+  assert.notEqual(moved, DISPATCHER_RULES_WITH_APPENDIX)
+  assert.deepEqual(findMissingAnchors(moved), ['appendix anchor ' + marker])
+})
+
+test('a missing appendix reports every appendix marker and leaves R9 anchors alone', () => {
+  const broken = DISPATCHER_RULES_WITH_APPENDIX.replace(DISPATCHER_RULES_APPENDIX, '')
+  assert.notEqual(broken, DISPATCHER_RULES_WITH_APPENDIX)
+  assert.deepEqual(findMissingAnchors(broken), APPENDIX_MARKERS.map(marker => 'appendix anchor ' + marker))
 })

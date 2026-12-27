@@ -8,14 +8,23 @@
  *   node scripts/build-package.mjs --version 0.3.0  bump the version first
  *   node scripts/build-package.mjs --dry-run        report only, change nothing
  *   node scripts/build-package.mjs --publish        pack, then npm publish
+ *   node scripts/build-package.mjs --tag next --registry <url>
+ *                                                   forwarded to npm publish
+ * Any other flag or positional argument is rejected before anything is
+ * written or npm is called.
  *
- * No third-party dependencies (Node >= 18); it calls the npm CLI for `npm pack`,
- * so the build machine needs a working npm.
+ * The tarball is packed and validated in a temporary staging directory first;
+ * only a validated tarball is installed into `publish/`, and older tarballs
+ * are removed only after that install (and publish, when requested) succeeded.
+ * Any failure after --version wrote package.json restores the original file.
+ *
+ * No third-party dependencies (verified on Node 24); it calls the npm CLI for
+ * `npm pack`, so the build machine needs a working npm.
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
@@ -23,25 +32,38 @@ const rootDir = resolve(scriptDir, "..");
 const publishDir = join(rootDir, "publish");
 const packageJsonPath = join(rootDir, "package.json");
 
-const args = process.argv.slice(2);
-const hasFlag = (name) => args.includes(name);
-const readOption = (name) => {
-	const index = args.indexOf(name);
-	if (index === -1) return undefined;
-	const value = args[index + 1];
-	if (value === undefined || value.startsWith("--")) fail(name + " requires a value");
-	return value;
-};
-
-const dryRun = hasFlag("--dry-run");
-const doPublish = hasFlag("--publish");
-const nextVersion = readOption("--version");
-const publishTag = readOption("--tag");
-const publishRegistry = readOption("--registry");
+class BuildError extends Error {}
 
 function fail(message) {
-	console.error("\n[build-package] ERROR: " + message + "\n");
-	process.exit(1);
+	throw new BuildError(message);
+}
+
+const BOOLEAN_FLAGS = new Set(["--dry-run", "--publish"]);
+const VALUE_FLAGS = new Set(["--version", "--tag", "--registry"]);
+
+/** Validate the CLI before touching package.json, publish/ or npm (J-d4). */
+function parseArgs(argv) {
+	const options = { dryRun: false, publish: false, version: undefined, tag: undefined, registry: undefined };
+	for (let index = 0; index < argv.length; index++) {
+		const arg = argv[index];
+		if (BOOLEAN_FLAGS.has(arg)) {
+			if (arg === "--dry-run") options.dryRun = true;
+			else options.publish = true;
+			continue;
+		}
+		if (VALUE_FLAGS.has(arg)) {
+			const value = argv[index + 1];
+			if (value === undefined || value === "" || value.startsWith("-")) fail(arg + " requires a value");
+			index++;
+			if (arg === "--version") options.version = value;
+			else if (arg === "--tag") options.tag = value;
+			else options.registry = value;
+			continue;
+		}
+		if (arg.startsWith("-")) fail("unknown option " + arg);
+		fail("unexpected argument " + arg + " (this script takes options only)");
+	}
+	return options;
 }
 
 function readPackageJson() {
@@ -114,6 +136,7 @@ const REQUIRED_ENTRIES = [
 	"LICENSE",
 	"NOTICE",
 	"LICENSES/Apache-2.0.txt",
+	"LICENSES/MIT.txt",
 	"README.md",
 	"icon.svg"
 ];
@@ -142,10 +165,28 @@ function removeIfExists(target, label) {
 	console.log("[build-package] removed " + label);
 }
 
+/** Undo a partial install: remove the new tarball and restore a same-name backup. */
+function rollbackInstall(state, keep) {
+	if (!state) return;
+	if (keep) {
+		if (state.backupPath) rmSync(state.backupPath, { force: true });
+		if (state.tempTarget) rmSync(state.tempTarget, { force: true });
+		return;
+	}
+	if (state.tempTarget) rmSync(state.tempTarget, { force: true });
+	if (state.installed && existsSync(state.targetPath)) rmSync(state.targetPath, { force: true });
+	if (state.movedOld && state.backupPath && existsSync(state.backupPath)) renameSync(state.backupPath, state.targetPath);
+}
+
 function main() {
+	const options = parseArgs(process.argv.slice(2));
 	const pkg = readPackageJson();
 	const pkgName = pkg.name;
 	if (!pkgName) fail("package.json has no name");
+
+	const dryRun = options.dryRun;
+	const doPublish = options.publish;
+	const nextVersion = options.version;
 
 	// H9: validate before touching package.json on disk.
 	if (!SEMVER.test(String(pkg.version ?? ""))) fail("package.json has an invalid version: " + pkg.version);
@@ -153,107 +194,167 @@ function main() {
 		fail("--version must be a semver like 0.3.0 (got " + nextVersion + ")");
 	}
 	verifyRequiredSources();
-	const originalPackageJson = readFileSync(packageJsonPath, "utf8");
-	let pkgWritten = false;
-
-	if (nextVersion) {
-		if (dryRun) {
-			console.log("[build-package] would set version " + pkg.version + " -> " + nextVersion);
-		} else {
-			pkg.version = nextVersion;
-			writePackageJson(pkg);
-			pkgWritten = true;
-			console.log("[build-package] version set to " + nextVersion);
-		}
-	}
 
 	const version = nextVersion || pkg.version;
 	const stem = tarballStem(pkgName);
 	const expectedName = stem + "-" + version + ".tgz";
 
-	// publish/ keeps only the newest build of this package.
-	if (existsSync(publishDir)) {
-		for (const entry of readdirSync(publishDir)) {
-			if (!entry.endsWith(".tgz")) continue;
-			if (!entry.startsWith(stem + "-")) continue;
-			if (entry === expectedName) continue;
-			const stale = join(publishDir, entry);
-			if (dryRun) console.log("[build-package] would remove stale tarball " + relative(rootDir, stale));
-			else removeIfExists(stale, "stale tarball " + relative(rootDir, stale));
-		}
-	}
-
-	// Older builds lived in the package root; keep one source of truth.
-	for (const entry of readdirSync(rootDir)) {
-		if (!entry.endsWith(".tgz")) continue;
-		if (!entry.startsWith(stem + "-")) continue;
-		const stale = join(rootDir, entry);
-		if (dryRun) console.log("[build-package] would remove root tarball " + entry);
-		else removeIfExists(stale, "root tarball " + entry);
-	}
-
-	if (!existsSync(publishDir)) {
-		if (dryRun) {
-			console.log("[build-package] would create " + relative(rootDir, publishDir));
-		} else {
-			mkdirSync(publishDir, { recursive: true });
-			console.log("[build-package] created " + relative(rootDir, publishDir));
-		}
-	}
+	// Older builds in publish/ and the package root, removed only after the new
+	// tarball is installed (and published) so a failed run keeps the old one.
+	const staleInPublish = existsSync(publishDir)
+		? readdirSync(publishDir).filter(function (entry) {
+			return entry.endsWith(".tgz") && entry.startsWith(stem + "-") && entry !== expectedName;
+		})
+		: [];
+	const staleInRoot = readdirSync(rootDir).filter(function (entry) {
+		return entry.endsWith(".tgz") && entry.startsWith(stem + "-");
+	});
 
 	if (dryRun) {
-		verifyRequiredSources();
+		if (nextVersion) console.log("[build-package] would set version " + pkg.version + " -> " + nextVersion);
+		for (const entry of staleInPublish) {
+			console.log("[build-package] would remove stale tarball " + relative(rootDir, join(publishDir, entry)));
+		}
+		for (const entry of staleInRoot) console.log("[build-package] would remove root tarball " + entry);
+		if (!existsSync(publishDir)) console.log("[build-package] would create " + relative(rootDir, publishDir));
 		console.log("[build-package] required sources present: " + REQUIRED_ENTRIES.length);
 		console.log("[build-package] dry run complete; would create " + relative(rootDir, join(publishDir, expectedName)));
 		return;
 	}
 
-	let report;
+	const originalPackageJson = readFileSync(packageJsonPath, "utf8");
+	let pkgWritten = false;
+	let stagingDir;
+	let install;
+	let published = false;
+	let publishCreated = false;
+
 	try {
-		const raw = runNpm(["pack", "--pack-destination", publishDir, "--json"]);
-		report = JSON.parse(raw)[0];
+		if (nextVersion) {
+			pkg.version = nextVersion;
+			writePackageJson(pkg);
+			pkgWritten = true;
+			console.log("[build-package] version set to " + nextVersion);
+		}
+
+		if (!existsSync(publishDir)) {
+			mkdirSync(publishDir, { recursive: true });
+			publishCreated = true;
+			console.log("[build-package] created " + relative(rootDir, publishDir));
+		}
+
+		// H3: pack and validate in a staging directory; publish/ is untouched until
+		// the new tarball has passed every check.
+		stagingDir = mkdtempSync(join(publishDir, ".staging-"));
+		let raw;
+		try {
+			raw = runNpm(["pack", "--pack-destination", stagingDir, "--json"]);
+		} catch (error) {
+			const detail = [error && error.stdout, error && error.stderr].filter(Boolean).join("") || (error && error.message) || String(error);
+			fail("npm pack failed:\n" + detail);
+		}
+		let report;
+		try {
+			report = JSON.parse(raw)[0];
+		} catch (error) {
+			fail("npm pack returned invalid JSON: " + error.message);
+		}
+		if (!report) fail("npm pack produced no report");
+
+		const filename = report.filename;
+		if (typeof filename !== "string" || filename !== basename(filename) || !filename.endsWith(".tgz")) {
+			fail("npm pack reported an unsafe tarball name: " + JSON.stringify(filename));
+		}
+		if (filename !== expectedName) {
+			fail("npm pack produced " + JSON.stringify(filename) + ", expected " + expectedName);
+		}
+
+		const entries = (report.files || []).map(function (file) { return file.path; });
+		const missing = REQUIRED_ENTRIES.filter(function (entry) { return !entries.includes(entry); });
+		if (missing.length > 0) fail("tarball is missing required entries:\n  " + missing.join("\n  "));
+
+		const forbidden = entries.filter(function (entry) {
+			return FORBIDDEN_PATTERNS.some(function (pattern) { return pattern.test(entry); });
+		});
+		if (forbidden.length > 0) fail("tarball contains forbidden entries:\n  " + forbidden.join("\n  "));
+
+		const stagedTarball = join(stagingDir, filename);
+		if (!existsSync(stagedTarball)) fail("expected tarball not found at " + relative(rootDir, stagedTarball));
+
+		// Install only the validated tarball. A same-name target is moved aside
+		// first so a failure can put it back; the swap itself is a rename.
+		const targetPath = join(publishDir, filename);
+		const tempTarget = join(publishDir, "." + filename + "." + process.pid + ".tmp");
+		const backupPath = join(publishDir, "." + filename + "." + process.pid + ".backup");
+		install = { targetPath, tempTarget, backupPath: undefined, movedOld: false, installed: false };
+		if (existsSync(targetPath)) {
+			rmSync(backupPath, { force: true });
+			renameSync(targetPath, backupPath);
+			install.backupPath = backupPath;
+			install.movedOld = true;
+		}
+		copyFileSync(stagedTarball, tempTarget);
+		renameSync(tempTarget, targetPath);
+		install.installed = true;
+
+		console.log("[build-package] packed " + filename);
+		console.log("[build-package] entries: " + (report.entryCount || entries.length));
+		console.log("[build-package] size: " + (report.size / 1024).toFixed(1) + " KiB");
+		console.log("[build-package] unpacked: " + (report.unpackedSize / 1024).toFixed(1) + " KiB");
+		console.log("[build-package] output: " + relative(rootDir, targetPath));
+
+		if (doPublish) {
+			const publishArgs = ["publish", targetPath];
+			if (options.tag) publishArgs.push("--tag", options.tag);
+			if (options.registry) publishArgs.push("--registry", options.registry);
+			console.log("[build-package] running npm " + publishArgs.join(" "));
+			try {
+				runNpm(publishArgs, { cwd: publishDir, stdio: "inherit" });
+			} catch (error) {
+				const status = error && Number.isInteger(error.status) ? " (exit code " + error.status + ")" : "";
+				fail("npm publish failed" + status);
+			}
+			console.log("[build-package] published");
+			published = true;
+		}
+
+		// Only a fully successful run cleans up older builds.
+		for (const entry of staleInPublish) {
+			const stale = join(publishDir, entry);
+			if (stale === targetPath) continue;
+			removeIfExists(stale, "stale tarball " + relative(rootDir, stale));
+		}
+		for (const entry of staleInRoot) {
+			removeIfExists(join(rootDir, entry), "root tarball " + entry);
+		}
+		// The new tarball is installed, published (if asked) and old builds are
+		// gone: drop the same-name backup, if any.
+		if (install && install.backupPath) rmSync(install.backupPath, { force: true });
+		install = undefined;
 	} catch (error) {
-		fail("npm pack failed:\n" + (error.stdout || "") + (error.stderr || ""));
-	}
-
-	if (!report) fail("npm pack produced no report");
-
-	const entries = (report.files || []).map(function (file) { return file.path; });
-	const missing = REQUIRED_ENTRIES.filter(function (entry) { return !entries.includes(entry); });
-	if (missing.length > 0) {
-		if (pkgWritten) writeFileSync(packageJsonPath, originalPackageJson, "utf8");
-		fail("tarball is missing required entries:\n  " + missing.join("\n  "));
-	}
-
-	const forbidden = entries.filter(function (entry) {
-		return FORBIDDEN_PATTERNS.some(function (pattern) { return pattern.test(entry); });
-	});
-	if (forbidden.length > 0) {
-		if (pkgWritten) writeFileSync(packageJsonPath, originalPackageJson, "utf8");
-		fail("tarball contains forbidden entries:\n  " + forbidden.join("\n  "));
-	}
-
-	const tarballPath = join(publishDir, report.filename);
-	if (!existsSync(tarballPath)) fail("expected tarball not found at " + tarballPath);
-
-	console.log("[build-package] packed " + report.filename);
-	console.log("[build-package] entries: " + (report.entryCount || entries.length));
-	console.log("[build-package] size: " + (report.size / 1024).toFixed(1) + " KiB");
-	console.log("[build-package] unpacked: " + (report.unpackedSize / 1024).toFixed(1) + " KiB");
-	console.log("[build-package] output: " + relative(rootDir, tarballPath));
-
-	if (doPublish) {
-		const publishArgs = ["publish", tarballPath];
-		if (publishTag) publishArgs.push("--tag", publishTag);
-		if (publishRegistry) publishArgs.push("--registry", publishRegistry);
-		console.log("[build-package] running npm " + publishArgs.join(" "));
-		runNpm(publishArgs, { cwd: publishDir, stdio: "inherit" });
-		console.log("[build-package] published");
+		rollbackInstall(install, published);
+		if (pkgWritten) {
+			writeFileSync(packageJsonPath, originalPackageJson, "utf8");
+			console.log("[build-package] restored package.json");
+		}
+		if (publishCreated) {
+			try {
+				if (readdirSync(publishDir).length === 0) rmdirSync(publishDir);
+			} catch { /* publish/ was created by us and is already gone */ }
+		}
+		throw error;
+	} finally {
+		if (stagingDir) rmSync(stagingDir, { recursive: true, force: true });
 	}
 }
 
 try {
 	main();
 } catch (error) {
-	fail(error && error.stack ? error.stack : String(error));
+	if (error instanceof BuildError) {
+		console.error("\n[build-package] ERROR: " + error.message + "\n");
+	} else {
+		console.error("\n[build-package] ERROR: " + (error && error.stack ? error.stack : String(error)) + "\n");
+	}
+	process.exitCode = 1;
 }

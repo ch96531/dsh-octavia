@@ -6,9 +6,13 @@
  * their cases in one process. `node --test tests/*.test.mjs` runs the same
  * files individually and ignores this entry.
  */
+import './build-scripts.test.mjs'
+import './client-quick.test.mjs'
 import './dispatch-guard.test.mjs'
 import './dispatcher-rules.test.mjs'
 import './fact-ledger.test.mjs'
 import './preset-composition.test.mjs'
 import './subagent-routes.test.mjs'
 import './tool-catalog.test.mjs'
+import './tool-catalog-paging.test.mjs'
+import './working-context.test.mjs'

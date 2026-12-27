@@ -11,7 +11,8 @@
     "pack:dry-run": "node scripts/build-package.mjs --dry-run",
     "pack:publish": "node scripts/build-package.mjs --publish",
     "test": "node --test tests/",
-    "check:rules": "node scripts/check-dispatcher-rules.mjs"
+    "check:rules": "node scripts/check-dispatcher-rules.mjs",
+    "check:syntax": "node scripts/check-syntax.mjs"
   },
   "exports": {
     ".": {

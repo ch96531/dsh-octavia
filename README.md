@@ -38,13 +38,15 @@ dsh plugin --profile desktop add <仓库目录>
 ## 打包
 
 ```bash
-npm run pack:build                            # 打包到 publish/（同时清理旧的同名 tarball）
+npm run pack:build                            # 打包到 publish/（成功后才清理旧的同名 tarball）
 npm run pack:dry-run                          # 只报告将要做什么，不改文件
 node scripts/build-package.mjs --version 0.3.0        # 先改版本号再打包
 node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publish
 ```
 
-构建脚本自身零依赖（Node >= 18），但调用 `npm pack`，需要本机有可用的 npm CLI。构建前先校验版本号格式与必含源文件是否存在，打包后会校验 tarball 里必须有 `package.json`、`lib/index.js`、`lib/client.js`、`cordis.patch.yml`、预设文件与许可/声明文件等（完整清单见 `scripts/build-package.mjs` 的 `REQUIRED_ENTRIES`），并拒绝把 `node_modules/`、`publish/`、`scripts/` 打进包内；校验失败会还原 `package.json`。
+环境要求：本仓库的测试与脚本在 Node 24 上验证；宿主 `@deepseek-ai/dsh@0.4.0-rc.1` 的锁文件记录其 engines 为 `node: ^24.22.3 || >=26.13.1`（低于下限时 pnpm 默认只告警）。构建脚本自身零依赖，但调用 `npm pack`，需要本机有可用的 npm CLI。
+
+打包流程（`scripts/build-package.mjs`）：未知参数或位置参数会在任何写入与 npm 调用之前直接报错（exit 1），值参数（`--version`/`--tag`/`--registry`）缺值同样报错；`scripts/pack.mjs` 也做同样的参数校验（已知参数：`--major` `--minor` `--patch` `--keep` `--dry-run` `--version` `--tag` `--registry` `--publish`）。构建前先校验版本号格式与必含源文件是否存在（25 项，含 `LICENSES/MIT.txt`）；`npm pack` 先落在 `publish/` 下的临时 staging 目录，校验 tarball 里必须有 `package.json`、`lib/index.js`、`lib/client.js`、`cordis.patch.yml`、预设文件与许可/声明文件等（完整清单见 `scripts/build-package.mjs` 的 `REQUIRED_ENTRIES`），并拒绝把 `node_modules/`、`publish/`、`scripts/` 打进包内。只有校验通过后才把 tarball 安装进 `publish/`（同名目标先备份再替换）；新 tarball 安装成功（若带 `--publish` 则发布成功）之后才删除旧的 `dsh-octavia-*.tgz` 与根目录旧 tarball。任何失败（`npm pack`、条目校验、tarball 缺失、`npm publish` 失败）都会还原 `package.json`、清理 staging 目录并恢复/保留旧 tarball；`--dry-run` 只读，不改版本、不建目录、不调用 npm。
 
 ## 快捷按钮
 
@@ -71,19 +73,24 @@ scripts\release.cmd --dry-run    :: 只检查不落盘
 
 不以 `.cmd` 方式执行时等价于 `npm run pack`（`node scripts/pack.mjs`）；`npm run pack:build` 则是保持版本号直接调用 `scripts/build-package.mjs`。
 
+`scripts/release.cmd` 以 CRLF 存储（`.gitattributes` 固定 `*.cmd text eol=crlf`），开头 `setlocal`，结尾 `exit /b %EXITCODE%` 透传 `pack.mjs` 的退出码；只有不带参数且未定义环境变量 `OCTAVIA_NO_PAUSE` 时才 `pause`——双击会停住看结果，自动化调用（带参数或设置 `OCTAVIA_NO_PAUSE=1`）不会挂起。未知参数同样会被 `pack.mjs` 拒绝。
+
 ## 测试
 
-零依赖：只用 Node（>=18）内置的 `node:test`，不引入任何测试框架。
+零依赖：只用 Node 内置的 `node:test`，不引入任何测试框架。测试要求 **Node 24**：`npm test` 走 `node --test tests/` 的目录聚合入口，`tests/index.js` 依赖 Node 24 的目录语义。构建脚本同样零依赖，并在 Node 24 上验证；宿主 DSH 0.4.0-rc.1 的锁文件记录 engines 为 `node: ^24.22.3 || >=26.13.1`。
 
 ```bash
 npm test                                    # = node --test tests/（tests/index.js 是聚合入口）
 npm run check:rules                         # 规则锚点自检（见 scripts/check-dispatcher-rules.mjs）
 node scripts/check-dispatcher-rules.mjs --self-test   # 验证缺锚点时确实报错
+npm run check:syntax                        # node --check 全部 lib/presets/scripts/tests 源文件
+npm run pack:dry-run                        # 只读打包预检（报告 25 项必含源文件）
 ```
 
-`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、subagent-routes 纯函数、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）、preset 组合回归（已退役的 workflow/Ralph 行、ralph 工具摘要与无效 subagent 配置键不得回归，宿主声明不再带退役包垫片，client inject 用 `remote:agentPresets` 冒号键）。
+`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点（R0–R9 各节内锚点 + Windows 附则单独锚定 + 改标题/删条款/删附则标记的负例）与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、subagent-routes 纯函数、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）、tool-catalog-paging.test.mjs（PTC 分页限制回归）、working-context.test.mjs（工作上下文折叠）、client-quick.test.mjs（快捷按钮状态机）、build-scripts.test.mjs（临时副本 + 假 npm CLI：未知参数先报错、dry-run 不落盘、打包/校验/publish 失败回滚 `package.json` 并保留旧 tarball、无 staging 残留、成功后清理旧 tarball）、preset 组合回归（已退役的 workflow/Ralph 行、ralph 工具摘要与无效 subagent 配置键不得回归，宿主声明不再带退役包垫片，client inject 用 `remote:agentPresets` 冒号键）。
 
 测试不进发布包：`package.json` 的 `files` 只含 `lib/**/*.js`、`presets`、`locale` 等，`npm pack` 不会带上 `tests/` 与 `scripts/`。
+
 
 ## 结构
 
@@ -94,10 +101,13 @@ node scripts/check-dispatcher-rules.mjs --self-test   # 验证缺锚点时确实
   - `dispatcher-rules.mjs` —— octavia 的中文调度规则全文（R0/R-G/R1/R-T/R2/R5/R6/R-W/R7/R8/R9 + Windows 附则）。
   - 其余 `.mjs` 为 minimal-prompt / tool-catalog / paging / dispatch-guard 等机制实现。
 - `tests/` —— node:test 测试与聚合入口（不随 npm 包发布）。
-- `scripts/check-dispatcher-rules.mjs` —— 规则锚点自检：缺任一锚点即 exit 1 并指名。
+- `scripts/check-dispatcher-rules.mjs` —— 规则锚点自检：R0–R9 每节内锚点 + Windows 附则标记，缺任一锚点即 exit 1 并指名。
+- `scripts/check-syntax.mjs` —— 对 `lib/*.js`、`presets/octavia/*.mjs`、`scripts/*.mjs`、`tests/*.mjs`、`tests/*.js` 逐个跑 `node --check` 并报告检查数量。
 
 ## 致谢与许可
 
-本包自身原创部分（octavia 预设元数据与规则、客户端切换按钮、打包脚本）以 **MIT + NO CLAUDE License (MITNC-1.0)** 发布，SPDX-License-Identifier: `LicenseRef-MITNC-1.0`，全文见 `LICENSE`。MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC 及其关联方）保留全部权利。
+**本包原创部分（MITNC-1.0）**：`presets/octavia/preset.yml` 元数据、locale 字符串、客户端切换按钮、打包脚本（`scripts/`），以及为 octavia 编写的宿主声明部分，以 **MIT + NO CLAUDE License (MITNC-1.0)** 发布，SPDX-License-Identifier: `LicenseRef-MITNC-1.0`，全文见 `LICENSE`。MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC 及其关联方）保留全部权利。
 
-组成文件的机制实现改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）；dispatcher 规则是对其所带梁神 Dispatcher Rules 块的中文改编（规则概念源自 MIT 的 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription)，经梁神传入），按 octavia 的验收与波次机制重写，该文件同样按 Apache-2.0 处理。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE` 与随包的 `LICENSES/Apache-2.0.txt`。
+**Apache-2.0 部分**：改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）的机制实现文件（`minimal-prompt.mjs`、`tool-catalog.mjs`、`tool-activate.mjs`、`working-context.mjs`、`paging.mjs`、`wire-presentation.mjs`、`fact-ledger.mjs`、`subagent-routes.mjs`、`dispatch-guard.mjs` 等）与 `presets/octavia/dispatcher-rules.mjs` 保持 Apache-2.0，不属于 MITNC-1.0。dispatcher 规则是对 dsh-liangshen 所带梁神 Dispatcher Rules 块的中文改编（规则概念源自 MIT 的 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription)，经梁神传入），按 octavia 的验收与波次机制重写，该文件同样按 Apache-2.0 处理。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE` 与随包的 `LICENSES/Apache-2.0.txt`。
+
+**MIT 来源**：DeepSeek Harness 内置 preset 组合（Copyright DeepSeek）、[dsh-anchored-standard](https://github.com/xiaobright/dsh-anchored-standard)（Copyright (c) 2026 xiaobright, portions Copyright (c) 2026 DeepSeek）与 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription) 为 MIT 许可；其归属记录于 `NOTICE`，MIT 许可全文随包提供于 `LICENSES/MIT.txt`。
