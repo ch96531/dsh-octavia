@@ -1,7 +1,7 @@
 {
   "name": "dsh-octavia",
   "description": "octavia agent preset for DeepSeek Harness: a parallel-coordinating programmer that triages, plans, fans out subagents, verifies each child as it lands, runs the whole-batch acceptance, and writes the final verdict. Reuses the minimal-prompt / tool-catalog machinery of dsh-liangshen (Apache-2.0, retained per-file) with a rewritten dispatcher rule set for octavia. This package's own contributions are released under MITNC-1.0; see LICENSE and NOTICE.",
-  "version": "0.2.7",
+  "version": "0.3.0",
   "icon": "icon.svg",
   "type": "module",
   "main": "lib/index.js",
