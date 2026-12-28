@@ -9,7 +9,8 @@ agent-instructions 引用提示沿用 https://github.com/xiaobright/dsh-anchored
 原始 DeepSeek 版权和 MIT 许可声明见开源仓库。
 
 本包自身原创部分（presets/octavia/preset.yml 元数据、locale 字符串、客户端切换按钮、
-打包脚本、为 octavia 编写的宿主声明部分）以 MIT + NO CLAUDE License (MITNC-1.0)
+打包脚本、随包 frontend-evidence skill（presets/octavia/frontend-evidence-skill.mjs 与
+presets/octavia/skills/frontend-evidence/SKILL.md）、为 octavia 编写的宿主声明部分）以 MIT + NO CLAUDE License (MITNC-1.0)
 发布，SPDX-License-Identifier: LicenseRef-MITNC-1.0，全文见仓库根目录 LICENSE。
 MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的
 被排除方（Anthropic, PBC 及其关联方）保留全部权利。

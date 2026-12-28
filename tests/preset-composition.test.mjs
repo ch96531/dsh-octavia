@@ -44,6 +44,12 @@ test('preset composition keeps the rows the octavia preset relies on', () => {
   }
 })
 
+test('preset composition bundles the frontend-evidence skill row with its skill file', () => {
+  assert.ok(rowNames.has('./frontend-evidence-skill.mjs'), './frontend-evidence-skill.mjs')
+  const skill = readFileSync(resolve(root, 'presets/octavia/skills/frontend-evidence/SKILL.md'), 'utf8')
+  assert.ok(skill.startsWith('---\nname: frontend-evidence\n'), 'skill frontmatter names the skill')
+})
+
 test('client inject uses the colon form of the associated remote service key', () => {
   assert.ok(/[\'"]remote:agentPresets[\'"]/.test(client))
   assert.equal(/[\'"]remote\.agentPresets[\'"]/.test(client), false)

@@ -12,12 +12,15 @@ Section 2 of LICENSE (Anthropic, PBC and its Affiliates).
 Third-party material keeps its original license and copyright notice. The
 MITNC-1.0 terms apply only to this package's own original contributions
 (the octavia preset metadata in presets/octavia/preset.yml, the client-side
-toggle, the locale strings, the package build tooling, and the octavia-written
+toggle, the locale strings, the package build tooling, the bundled
+frontend-evidence skill in presets/octavia/frontend-evidence-skill.mjs and
+presets/octavia/skills/frontend-evidence/SKILL.md, and the octavia-written
 host declaration parts of lib/index.js). The dispatcher rules
 (presets/octavia/dispatcher-rules.mjs) and the adapted mechanism files are
-not original octavia contributions: they remain under Apache-2.0 and are NOT
-relicensed as MITNC-1.0. The components listed below are NOT relicensed as
-MITNC-1.0.
+derivative works of the Apache-2.0 components listed below: the file as a
+whole, including its octavia-authored additions, remains under Apache-2.0
+and is NOT relicensed as MITNC-1.0. The components listed below are NOT
+relicensed as MITNC-1.0.
 
 The MIT-licensed sources listed below are attributed here; the MIT license
 text and these attribution lines ship with this package as LICENSES/MIT.txt.
@@ -54,9 +57,14 @@ Third-party components included or adapted in this package:
   carries (via its Apache-2.0 dispatcher block) and that
   presets/octavia/dispatcher-rules.mjs adapts in Chinese for the octavia
   preset: wave pipeline (R-T), N-dispatch-N accounting, two-layer acceptance,
-  independent verification, and single-owner checks. The octavia file is
-  treated as a derivative of the Apache-2.0 liangshen block and is licensed
-  under Apache-2.0; the MIT origin is recorded here for attribution.
+  independent verification, and single-owner checks. Further octavia rules
+  (short-plan triage, five-part dispatch briefs, scope lock, red-before-green
+  tests, performance-number discipline, the frontend-evidence rule clauses,
+  and the extended independent-verification and final-acceptance formats) are
+  additions maintained by the octavia authors — this authorship does not
+  relicense them: the octavia file (including those additions) is treated as a
+  derivative of the Apache-2.0 liangshen block and is licensed under
+  Apache-2.0; the MIT origin is recorded here for attribution.
 
 Section 1 of LICENSE requires that the copyright notice, the permission
 notice and Section 2 travel with any redistribution or derivative work of the

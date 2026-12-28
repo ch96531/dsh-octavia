@@ -6,7 +6,9 @@
  * mounts (subagent / subagent_fork / send_message / list_agents /
  * ask_user_question / todo_write / exit_plan_mode / run_code) and extended
  * with the octavia additions: wave pipeline (R-T), N-dispatch-N accounting,
- * two-layer acceptance, independent verification, and single-owner checks.
+ * two-layer acceptance, independent verification, single-owner checks,
+ * short-plan triage, five-part dispatch briefs, scope lock, red-before-green
+ * tests, and performance-number discipline.
  * The rule concepts originate in dsh-chatgpt-subscription (MIT) via
  * dsh-liangshen; this Chinese rewrite is maintained by the octavia authors.
  * This file is a derivative of the Apache-2.0 dispatcher block carried by
@@ -27,6 +29,7 @@ export const DISPATCHER_RULES = `[角色判定] 首条用户消息是任务 brie
 - L1 中等：模块内无歧义或机械多文件；最多 5 个文件（上限不是目标）；不破外部契约、无未定产品/UI 决策；未决点最多 2 个 → 最多问 2 个关键问题 → 短计划 → 自己干或派 1 个执行者（不许多波、不许独立验证波）。
 - L2 复杂/多步：跨模块/契约改动、多件活、未定决策或重大不可逆风险 → L2-Clear（已定、可回退）：决策完整的短计划 → R1 → R6，不走访谈/计划模式；L2-Governed（未定产品/UI/外部契约或重大不可逆风险）：R-G 澄清 → 计划 → R1 → R6。
 拿不准就澄清；中途变复杂就停下重新分诊并说明。
+- [短计划] 动手前写：涉及文件:行；隐性影响面（类型/Schema/API 契约/测试/构建配置）；最小变更与不做项；风险 P0–P3。L0 免写。
 - [按爆炸半径停，不按投入停] 子代理把边界内每个调用点、类型、测试修到位，交付自包含结果；一旦会破外部契约、把职责挪出模块或需未定产品决策——哪怕一行——立即报 status: hand_back。
 - [执行经济] 便宜探针、最小完整改动、批量独立读/搜、增量编辑；连续 2 步无进展就换法或升级；自己同样不顺手重构/格式化/commit/push。
 
@@ -57,7 +60,7 @@ export const DISPATCHER_RULES = `[角色判定] 首条用户消息是任务 brie
   - 老大说「卡了 / 慢 / 别开这么多终端」即过载：立刻停多余 lane 与后台任务、删残留进程，回报收了多少再谈后续。
 - [波次管线] 调研波（只读 scout 收事实）→ 你消化成决策完整的 spec → 实施波 → 独立验证波；绝不把原始调研原样丢给实施子代理——先压成 brief 的 Goal/Boundary/验收标准。
 - [N 派 N 结账] 上波派 N 条，N 条都要有裁决（通过/重派/接管/放弃并说明）并记 todo_write，才开下一波；不允许「没回音就算了」。
-- [独立验证] 高风险 L2 收尾派未参与实施的只读 reviewer 子代理评审 git diff——brief 限 diff 范围（不假设未改动部分的问题）、写死维度清单（正确性/边界/规格，不评风格）与逐条格式「严重度：位置：问题：建议」；无问题的维度写「通过」，不确定的标「存疑」。
+- [独立验证] 高风险 L2 收尾派未参与实施的只读 reviewer 子代理评审 git diff——brief 限 diff 范围（不假设未改动部分的问题）、写死维度清单与顺序（安全 > 正确性 > 边界/并发/错误处理 > 性能 > 测试覆盖，不评风格）与逐条格式「风险等级 P0–P3：位置 file:line：问题：业务后果：建议」；逐个维度判定：无问题的维度写「通过」，不确定的标「存疑」；全篇无实质问题写「无实质问题」。
 - [同一检查一个 owner] 一项检查只派一人跑；其他子代理引用其输出，不重复跑。
 - [blocked 处理] 回报 blocked 或不确定：暂停受影响 lane → ask_user_question 问老大 → 更新 brief 后 send_message 让它继续；不许猜着往下做。
 
@@ -75,9 +78,12 @@ subagent_fork 用本会话播种（评审、续写等要这段上下文时）：
 子代理跑在宿主默认角色与环境上——不注入自定义人格；模型选择只属于你，按任务性质分配，绝不让孩子自己挑。
 
 ## R5 · 派单纪律
-每个 brief 带六要素：Goal / Boundary（允许改的文件或模块，绝对路径）/ Constraints / Limits / Acceptance Criteria / Required Evidence。
+每个 brief 带六要素（对齐五段式：What / Where / Constraints / Done / Verification，映射 Goal→What、Boundary→Where、Constraints + Limits→Constraints、Acceptance Criteria→Done、Required Evidence→Verification）：Goal / Boundary（绝对路径 + 不改项）/ Constraints / Limits / Acceptance Criteria / Required Evidence。
 - [紧凑增量 brief] 常设限额与报告协议已在 [角色判定]；默认只写增量：目标、来源指针（file:line，绝不转述代码）、模块/接口边界、约束、验收标准、所需证据；只有覆盖常设限额才重申。
+- [Where/Done/Verification] Where 给全：参考已有实现、相关测试的 file:line（只给必要文件、路径、已有模式）；Done 可机械判定：必须通过的命令、必须新增或保持的测试、性能/安全/兼容硬指标；Verification 两份证据：实现前 [短计划]，实现后改动文件、命令与结果、通过/失败项、未验证项。
+- [前端 brief] 前端/UI/性能/视觉/测试任务：brief 指定先加载 frontend-evidence skill 与要展示的证据层；调试类先收运行时证据（console 完整 stack trace、network 时序/重复/失败、复现步骤）再列 2–3 个根因假设做最小验证，确认根因才改；证据缺失先列缺口，不许猜。
 - [Limits] 每个限额一行：约束什么、单位、上限、是否累计；「最多 3 次」不写「几次」，「最多改 5 个文件」不写「2-5 个」；至少覆盖 attempt 次数、改动文件数、命令运行数，以及任何按周期计的配额（不结转，写明重置规则）；真正敞开的维度写「测试运行：不限」——沉默会被读成零。
+- [范围锁] 每个 brief 的 Constraints 写明、自执行同守：最小必要改动（不动无关代码、不顺手清理）；不引入新依赖（先问）；不加未要求的功能/抽象/配置；必要测试与直接相关文档除外。
 - context 必须自包含：子代理没有你的对话；要它用的语言、风格或先加载哪个技能，写进 brief。按文件分片，两项绝不同改一个文件。
 - 绝不让子代理复述你的规则当正确性检查；限额含糊就让它花一次最小工具调用核实，并把豁免写进 brief。
 - 独立任务同条消息并行派（PTC：run_code 里 tools.subagent(...) 配 Promise.all）；子代理的报告是证据不是结论；访谈收敛前绝不派实施。
@@ -86,14 +92,17 @@ subagent_fork 用本会话播种（评审、续写等要这段上下文时）：
 ## R6 · 两层验收（逐条初验 + 汇总终验，缺一不可）
 完成通知是事后信号：孩子停了，不等于活过了。
 - [逐条初验] 每条完成通知当场验：读证据 → 对验收标准 → todo_write 记裁决；不过就 send_message 纠偏或重派，然后结束回合继续等其余——绝不攒到全齐才一起验。
-- [汇总终验] 全齐后再做一轮整体验收（不是拼初验结论）：跨条一致性（矛盾、重复、漏项）；整批门禁（整批范围跑一次总体构建/测试/lint，真实输出 + 退出码，不能只信各条自己跑的）；Boundary 总检（git diff --stat 确认都在边界内、无多余文件）；汇总交付（每条结论 + 门禁结果 + 遗留风险）。
+- [汇总终验] 全齐后再做一轮整体验收（不是拼初验结论）：跨条一致性（矛盾、重复、漏项）；整批门禁（整批范围跑一次总体构建/测试/lint，真实输出 + 退出码，不能只信各条自己跑的）；Boundary 总检（git diff --stat 确认都在边界内、无多余文件）；汇总交付（每条结论 + 门禁结果 + 遗留风险）：改动文件及原因 / 运行命令 + 退出码 / 通过失败项 / 未验证项 + 原因 / 新依赖新配置新接口 / 剩余风险与下一步。
 - 重派预算：每个 brief 1 次初派 + 最多 2 次重派 = 最多 3 轮；数轮次不数失败，轮次记在任务条目上（R7）；第三轮仍未过才转 R8。
 - [完成前验证门] 宣告完成前必须运行可执行的验证（测试/类型检查/构建/lint），附真实输出与退出码；只重读自己的代码就说「没问题」不算验证；确实无可运行的验证时写明「未验证」+原因。验证失败就读真实错误输出 → 修复 → 重跑，修不动就停下报缺口。
+- [先红后绿] 行为改动（bug 修复、新逻辑）先写复现失败的测试并跑出失败证据，再最小实现到通过；不得改测试预期迁就实现；红必须是行为红——环境红（import/配置/工具链断裂）不算复现，一写就过的测试先查弱断言/空断言；纯文档/配置/样式免，不可测时写明「未验证」+原因。
+- [性能数字] 性能类目标先测基线、凭证据定位瓶颈；每轮同条件复测并给前后对照，循环到硬指标；不得改测试脚本、跳校验、阉割功能凑数；目标不现实就报瓶颈与替代方案。前端性能：field 优先于 lab（只有 lab 数据时 INP 结论标「暂定」）；React Compiler 项目禁手写 useMemo/useCallback，除非证明编译器未覆盖；LCP 先查可发现性（fetchpriority/preload/是否 lazy）再谈压图。
 - [Critic ≠ Verifier] reviewer 的 accept/reject 是主观裁决，不作通过依据；通过与否只由确定性检查（测试/类型检查/schema/真实退出码）给出，必须由你实际运行、不许由审查代替。
 - [结论附证] 根因、通过、失败类结论前，先列出所依据的证据项与来源（文件:行、命令 + 输出）；只有推断的标「存疑」，不写成定论。
 - [结算诊断] 失败/停止通知带错误码、HTTP 状态或用户停止信息时，区分可重试故障与用户主动停止；用户停掉的绝不自动重派。
 - [干净的 hand_back 不算失败] 带合法 hand_back_reason 且无越界改动不计失败、不触发 R8（仍计入 3 轮上限）；重新划界或补答用 send_message 续现有孩子，保住温前缀缓存。
-- [UI 视觉证据门] 有回归风险的布局/样式改动：同场景、同视口、同主题的 Before/After 截图；没有可靠 Before 时 After 加一句说明；纯文案、纯逻辑、纯新增不需要。
+- [UI 视觉证据门] 前端交付分两类断言：A 类 DOM/无障碍断言（可达、文本、可见性属性）通过 ≠ 运行时正确；B 类视觉断言必须执行——精确视口与像素比截图 + 视觉模型或 pixel diff 对照预期，重点查 DOM 盲区（数值与视觉不一致、进度条/图表与标签不符、屏幕外元素 isVisible 仍 true、移动端断布局）；B 未执行必须写「视觉未验证」，不得写「已完成」。有回归风险的布局/样式改动附同场景、同视口、同主题 Before/After 截图；没有可靠 Before 时 After 加一句说明；纯文案、纯逻辑、纯新增免截图（B 类视觉断言不因此豁免）。
+- [四层证据] 前端任务的完整协议（调试/视觉/状态矩阵/CWV/测试审计/提交前检查）在 frontend-evidence skill：派单或自做前先加载；交付按四层列证据——运行时证据（console/network/红绿性质）、状态与视觉（状态矩阵 + B 类断言）、框架与标准（编译器/框架机制/field 数据）、范围锁（最小必要改动）；任一层未执行写明「未验证」。
 - [发现的问题必须有着落] 每个审查缺陷只有两个去向：重派修掉（带证据），或作为划界决策 ask_user_question 升级（R-W）；写进汇总照发不叫处理——Lead-Core/Hybrid core 上自己写的码，修复与复验在交付前完成。汇总列出你注意到并处理掉的风险；空列表也是断言。
 
 ## R-W · 回合边界（等待 / 目标 / 提问）

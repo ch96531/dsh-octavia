@@ -22,7 +22,7 @@ const PATCH_BUMP = (() => {
 const OLD_TARBALL = 'dsh-octavia-' + BASE_VERSION + '.tgz'
 const NEW_TARBALL = 'dsh-octavia-' + PATCH_BUMP + '.tgz'
 
-// Keep in sync with REQUIRED_ENTRIES in scripts/build-package.mjs (25 entries).
+// Keep in sync with REQUIRED_ENTRIES in scripts/build-package.mjs (27 entries).
 const REQUIRED = [
   'package.json',
   'lib/index.js',
@@ -40,6 +40,8 @@ const REQUIRED = [
   'presets/octavia/fact-ledger.mjs',
   'presets/octavia/subagent-routes.mjs',
   'presets/octavia/dispatch-guard.mjs',
+  'presets/octavia/frontend-evidence-skill.mjs',
+  'presets/octavia/skills/frontend-evidence/SKILL.md',
   'presets/octavia/NOTICE',
   'locale/zh.json',
   'locale/en.json',
@@ -127,7 +129,7 @@ test('build-package rejects unknown flags and positionals before writing or call
   }
 })
 
-test('build-package --dry-run reports 25 required sources and changes nothing', (t) => {
+test('build-package --dry-run reports 27 required sources and changes nothing', (t) => {
   const ctx = makeWork(t, 'dry')
   seedOldTarball(ctx.work, BASE_VERSION)
   writeFileSync(join(ctx.work, 'dsh-octavia-0.2.0.tgz'), 'root stale', 'utf8')
@@ -137,7 +139,7 @@ test('build-package --dry-run reports 25 required sources and changes nothing', 
   assert.ok(res.stdout.includes('would set version ' + BASE_VERSION + ' -> 9.9.9'), res.stdout)
   assert.ok(res.stdout.includes('would remove stale tarball'), res.stdout)
   assert.ok(res.stdout.includes('would remove root tarball dsh-octavia-0.2.0.tgz'), res.stdout)
-  assert.ok(res.stdout.includes('required sources present: 25'), res.stdout)
+  assert.ok(res.stdout.includes('required sources present: 27'), res.stdout)
   assert.ok(res.stdout.includes('would create'), res.stdout)
   assert.equal(readVersion(ctx.work), BASE_VERSION)
   assert.deepEqual(publishEntries(ctx.work), [OLD_TARBALL])
@@ -170,7 +172,7 @@ test('pack.mjs --dry-run previews the bump without writing or calling npm', (t) 
   const res = runScript(ctx, 'pack.mjs', ['--dry-run'])
   assert.equal(res.status, 0, res.stderr)
   assert.ok(res.stdout.includes(BASE_VERSION + ' -> ' + PATCH_BUMP), res.stdout)
-  assert.ok(res.stdout.includes('required sources present: 25'), res.stdout)
+  assert.ok(res.stdout.includes('required sources present: 27'), res.stdout)
   assert.equal(readVersion(ctx.work), BASE_VERSION)
   assert.equal(existsSync(join(ctx.work, 'publish')), false)
   assert.deepEqual(calls(ctx), [])

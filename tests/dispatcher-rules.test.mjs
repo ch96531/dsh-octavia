@@ -104,11 +104,43 @@ test('the anchor checker reports no missing anchors for the live rules', () => {
 })
 
 test('the anchor checker names a deleted reviewer-brief clause', () => {
-  const broken = DISPATCHER_RULES_WITH_APPENDIX.replace('限 diff 范围（不假设未改动部分的问题）、写死维度清单（正确性/边界/规格，不评风格）与', '')
+  const broken = DISPATCHER_RULES_WITH_APPENDIX.replace('限 diff 范围（不假设未改动部分的问题）、写死维度清单与顺序（安全 > 正确性 > 边界/并发/错误处理 > 性能 > 测试覆盖，不评风格）与', '')
   assert.notEqual(broken, DISPATCHER_RULES_WITH_APPENDIX)
   const missing = findMissingAnchors(broken)
   assert.ok(missing.some(item => item.includes('限 diff 范围')), JSON.stringify(missing))
   assert.ok(missing.some(item => item.includes('写死维度清单')), JSON.stringify(missing))
+})
+
+test('the anchor checker names deleted P1 clauses in their own sections', () => {
+  const cases = [
+    ['## R0', '[短计划]'],
+    ['## R-T', '安全 > 正确性'],
+    ['## R-T', '风险等级 P0–P3：位置 file:line：问题：业务后果：建议'],
+    ['## R-T', '无实质问题写「无实质问题」'],
+    ['## R5', '[Where/Done/Verification]'],
+    ['## R5', '[范围锁]'],
+    ['## R5', '五段式：What / Where / Constraints / Done / Verification'],
+    ['## R6', '[先红后绿]'],
+    ['## R6', '[性能数字]'],
+    ['## R6', '改动文件及原因'],
+    ['## R6', '运行命令 + 退出码'],
+    ['## R6', '通过失败项'],
+    ['## R6', '未验证项 + 原因'],
+    ['## R6', '新依赖新配置新接口'],
+    ['## R6', '剩余风险与下一步'],
+    ['## R5', '[前端 brief]'],
+    ['## R6', '[UI 视觉证据门]'],
+    ['## R6', '视觉未验证'],
+    ['## R6', '环境红'],
+    ['## R6', 'field 优先于 lab'],
+    ['## R6', '[四层证据]'],
+  ]
+  for (const [section, marker] of cases) {
+    const broken = DISPATCHER_RULES_WITH_APPENDIX.replace(marker, '')
+    assert.notEqual(broken, DISPATCHER_RULES_WITH_APPENDIX, marker)
+    const missing = findMissingAnchors(broken)
+    assert.ok(missing.includes(section + ' anchor ' + marker), section + ' / ' + marker + ' -> ' + JSON.stringify(missing))
+  }
 })
 
 test('every dispatcher section from R0 to R9 has its own anchor group', () => {

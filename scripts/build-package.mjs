@@ -130,6 +130,8 @@ const REQUIRED_ENTRIES = [
 	"presets/octavia/fact-ledger.mjs",
 	"presets/octavia/subagent-routes.mjs",
 	"presets/octavia/dispatch-guard.mjs",
+	"presets/octavia/frontend-evidence-skill.mjs",
+	"presets/octavia/skills/frontend-evidence/SKILL.md",
 	"presets/octavia/NOTICE",
 	"locale/zh.json",
 	"locale/en.json",
