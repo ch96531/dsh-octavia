@@ -170,14 +170,19 @@ export function inheritedRouteDenial(agent, toolName, allowed) {
   return inheritedReason(toolName, inherited, allowed)
 }
 
-export function missingPairReason(toolName, named, inherited, allowed) {
+export function defaultRouteDenialReason(toolName, defaultRoute, allowed) {
+  return `subagent model selection: the call to "${toolName}" omits provider and model, so the child would use the configured default route `
+    + `"${defaultRoute.provider}/${defaultRoute.model}", which is not on the Host model-selection allowlist. `
+    + `Pass an authorized provider and model — ${authorizedRoutesText(allowed)} — with an optional reasoning_effort.`
+}
+
+/** A half pair names no selectable route; never blame an unstated parent or default route. */
+export function missingPairReason(toolName, named, allowed) {
   const half = named.provider === undefined && named.model === undefined
     ? 'names no provider or model'
     : `names only ${named.provider === undefined ? 'model' : 'provider'}`
-  return `subagent model selection: the call to "${toolName}" ${half}, so the child would run on `
-    + `${inherited.provider === undefined || inherited.model === undefined ? 'the parent route' : `"${inherited.provider}/${inherited.model}"`}, `
-    + `which the Host model-selection allowlist does not authorize. Pass an authorized provider and model — ${authorizedRoutesText(allowed)} — `
-    + `with an optional reasoning_effort.`
+  return `subagent model selection: the call to "${toolName}" ${half}, so it does not name a complete route for the Host model-selection allowlist. `
+    + `Pass an authorized provider and model together — ${authorizedRoutesText(allowed)} — with an optional reasoning_effort.`
 }
 
 export function unauthorizedReason(toolName, provider, model, allowed) {
@@ -214,15 +219,16 @@ export function delegationDenialReason(input) {
     if (!complete) return inheritedRouteDenial(agent, toolName, allowed)
   }
   if (!complete) {
-    // An omitted route may use the configured default child route only when that
-    // route is authorized by the active allowlist.
+    // An omitted route uses the configured default child route when one exists;
+    // without one, the host inherits the parent route and the allowlist checks it.
     if (named.provider === undefined && named.model === undefined) {
       const defaultRoute = liveServiceDefaultRoute(liveService)
-      if (defaultRoute !== undefined && routesInclude(allowed, defaultRoute.provider, defaultRoute.model)) {
-        return undefined
-      }
+      if (defaultRoute === undefined) return inheritedRouteDenial(agent, toolName, allowed)
+      if (routesInclude(allowed, defaultRoute.provider, defaultRoute.model)) return undefined
+      return defaultRouteDenialReason(toolName, defaultRoute, allowed)
     }
-    return missingPairReason(toolName, named, inheritedRouteOf(agent), allowed)
+    // Half a pair selects no route; reject it without describing either fallback as unauthorized.
+    return missingPairReason(toolName, named, allowed)
   }
   if (!routesInclude(allowed, named.provider, named.model)) {
     return unauthorizedReason(toolName, named.provider, named.model, allowed)

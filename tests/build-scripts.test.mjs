@@ -7,7 +7,7 @@
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join, resolve } from 'node:path'
 import { spawnSync } from 'node:child_process'
@@ -22,11 +22,12 @@ const PATCH_BUMP = (() => {
 const OLD_TARBALL = 'dsh-octavia-' + BASE_VERSION + '.tgz'
 const NEW_TARBALL = 'dsh-octavia-' + PATCH_BUMP + '.tgz'
 
-// Keep in sync with REQUIRED_ENTRIES in scripts/build-package.mjs (27 entries).
+// Keep in sync with REQUIRED_ENTRIES in scripts/build-package.mjs (28 entries).
 const REQUIRED = [
   'package.json',
   'lib/index.js',
   'lib/client.js',
+  'lib/yaml-subset.js',
   'cordis.patch.yml',
   'presets/octavia/preset.yml',
   'presets/octavia/agent.cordis.yml',
@@ -79,6 +80,13 @@ function seedOldTarball(work, version = BASE_VERSION, content = 'old good tarbal
   writeFileSync(join(work, 'publish', 'dsh-octavia-' + version + '.tgz'), content, 'utf8')
 }
 
+function seedStaleDirectory(work, version = BASE_VERSION, content = 'old directory') {
+  const dir = join(work, 'publish', 'dsh-octavia-' + version + '.tgz')
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, 'keep.txt'), content, 'utf8')
+  return dir
+}
+
 function configure(ctx, control) {
   writeFileSync(join(ctx.fakeDir, 'control.json'), JSON.stringify(control), 'utf8')
   rmSync(join(ctx.fakeDir, 'calls.log'), { force: true })
@@ -129,7 +137,7 @@ test('build-package rejects unknown flags and positionals before writing or call
   }
 })
 
-test('build-package --dry-run reports 27 required sources and changes nothing', (t) => {
+test('build-package --dry-run reports 28 required sources and changes nothing', (t) => {
   const ctx = makeWork(t, 'dry')
   seedOldTarball(ctx.work, BASE_VERSION)
   writeFileSync(join(ctx.work, 'dsh-octavia-0.2.0.tgz'), 'root stale', 'utf8')
@@ -139,7 +147,7 @@ test('build-package --dry-run reports 27 required sources and changes nothing', 
   assert.ok(res.stdout.includes('would set version ' + BASE_VERSION + ' -> 9.9.9'), res.stdout)
   assert.ok(res.stdout.includes('would remove stale tarball'), res.stdout)
   assert.ok(res.stdout.includes('would remove root tarball dsh-octavia-0.2.0.tgz'), res.stdout)
-  assert.ok(res.stdout.includes('required sources present: 27'), res.stdout)
+  assert.ok(res.stdout.includes('required sources present: 28'), res.stdout)
   assert.ok(res.stdout.includes('would create'), res.stdout)
   assert.equal(readVersion(ctx.work), BASE_VERSION)
   assert.deepEqual(publishEntries(ctx.work), [OLD_TARBALL])
@@ -172,7 +180,7 @@ test('pack.mjs --dry-run previews the bump without writing or calling npm', (t) 
   const res = runScript(ctx, 'pack.mjs', ['--dry-run'])
   assert.equal(res.status, 0, res.stderr)
   assert.ok(res.stdout.includes(BASE_VERSION + ' -> ' + PATCH_BUMP), res.stdout)
-  assert.ok(res.stdout.includes('required sources present: 27'), res.stdout)
+  assert.ok(res.stdout.includes('required sources present: 28'), res.stdout)
   assert.equal(readVersion(ctx.work), BASE_VERSION)
   assert.equal(existsSync(join(ctx.work, 'publish')), false)
   assert.deepEqual(calls(ctx), [])
@@ -257,6 +265,50 @@ test('build-package restores the old state when npm publish fails', (t) => {
   assert.deepEqual(publishEntries(ctx.work), [OLD_TARBALL])
   assert.equal(readFileSync(join(ctx.work, 'publish', OLD_TARBALL), 'utf8'), 'old good tarball')
   assert.equal(calls(ctx).length, 2)
+})
+
+test('build-package --publish keeps the new version and tarball when stale cleanup fails', (t) => {
+  const ctx = makeWork(t, 'publish-cleanup-dir')
+  const staleDir = seedStaleDirectory(ctx.work, BASE_VERSION, 'keep me')
+  configure(ctx, { pack: 'ok', publish: 'ok', entries: REQUIRED, marker: 'pub' })
+  const res = runScript(ctx, 'build-package.mjs', ['--version', '9.9.9', '--publish'])
+  assert.equal(res.status, 0, res.stderr)
+  assert.equal(readVersion(ctx.work), '9.9.9')
+  assert.ok(!res.stdout.includes('restored package.json'), res.stdout)
+  assert.ok(res.stdout.includes('[build-package] published'), res.stdout)
+  const newTarball = join(ctx.work, 'publish', 'dsh-octavia-9.9.9.tgz')
+  assert.equal(existsSync(newTarball), true)
+  assert.equal(readFileSync(newTarball, 'utf8'), 'fake tarball 9.9.9 pub')
+  const log = calls(ctx)
+  assert.equal(log.length, 2)
+  assert.equal(log[0].split(' | ')[0], 'pack')
+  assert.ok(log[1].startsWith('publish | '), log[1])
+  assert.ok(res.stderr.includes('[build-package] WARNING'), res.stderr)
+  assert.ok(res.stderr.includes('stale tarball ' + join('publish', 'dsh-octavia-' + BASE_VERSION + '.tgz')), res.stderr)
+  assert.ok(res.stderr.includes('is a directory'), res.stderr)
+  assert.ok(res.stderr.includes('left in place'), res.stderr)
+  assert.equal(statSync(staleDir).isDirectory(), true)
+  assert.equal(readFileSync(join(staleDir, 'keep.txt'), 'utf8'), 'keep me')
+  assert.deepEqual(publishEntries(ctx.work), ['dsh-octavia-' + BASE_VERSION + '.tgz', 'dsh-octavia-9.9.9.tgz'].sort())
+})
+
+test('build-package rolls back and names the stray directory when stale cleanup fails without --publish', (t) => {
+  const ctx = makeWork(t, 'cleanup-dir')
+  const staleDir = seedStaleDirectory(ctx.work, BASE_VERSION, 'keep me')
+  configure(ctx, { pack: 'ok', entries: REQUIRED, marker: 'run-1' })
+  const res = runScript(ctx, 'build-package.mjs', ['--version', '9.9.9'])
+  assert.equal(res.status, 1)
+  assert.equal(readVersion(ctx.work), BASE_VERSION)
+  assert.ok(res.stdout.includes('restored package.json'), res.stdout)
+  assert.ok(res.stderr.includes('ERROR:'), res.stderr)
+  assert.ok(res.stderr.includes('stale tarball ' + join('publish', 'dsh-octavia-' + BASE_VERSION + '.tgz')), res.stderr)
+  assert.ok(res.stderr.includes('is a directory'), res.stderr)
+  assert.ok(!res.stderr.includes('ERR_FS_EISDIR'), res.stderr)
+  assert.ok(!res.stderr.includes('WARNING'), res.stderr)
+  assert.equal(statSync(staleDir).isDirectory(), true)
+  assert.equal(readFileSync(join(staleDir, 'keep.txt'), 'utf8'), 'keep me')
+  assert.deepEqual(publishEntries(ctx.work), ['dsh-octavia-' + BASE_VERSION + '.tgz'])
+  assert.deepEqual(calls(ctx).map(line => line.split(' | ')[0]), ['pack'])
 })
 
 test('pack.mjs bumps the patch version and forwards it to build-package', (t) => {

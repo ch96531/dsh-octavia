@@ -177,8 +177,8 @@
     - id: tool-result-pruner
       name: '@deepseek-ai/dsh-compaction-tool-result-pruner'
       config:
-        thresholdChars: 4096
-        headChars: 2048
+        thresholdChars: 8192
+        headChars: 4096
         tailChars: 1024
 
 
@@ -233,6 +233,13 @@
     # drops both the shim and the rows now that >=0.4.0-rc.1 is the floor.
     # `run_code` plus `subagent` are the only orchestration surfaces.
 
+# Generic DSH context rows, matching the standard and ptc presets.
+- id: progress-updates
+  name: '@deepseek-ai/dsh-progress-updates'
+
+- id: time-context
+  name: '@deepseek-ai/dsh-time-context'
+
 - id: tool-ask-user
   name: '@deepseek-ai/dsh-tool-ask-user'
 
@@ -252,3 +259,10 @@
 # without it, ptc presentation has no `run_code` transport.
 - id: tool-registry-ptc
   name: '@deepseek-ai/dsh-tool-registry-ptc'
+  # Pin the PTC program budget to explicit fixed numbers: 1024 nested-call
+  # attempts per minute of the run's timeout (2048 at the 120s default) and at
+  # most 10 overlapping subcalls. R-T's resource gate only counts the
+  # standing-process memory; these bounds are enforced by the host runtime.
+  config:
+    maxSubCallsPerMinute: 1024
+    maxParallelSubCalls: 10

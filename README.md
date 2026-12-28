@@ -47,7 +47,7 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 
 环境要求：本仓库的测试与脚本在 Node 24 上验证；宿主 `@deepseek-ai/dsh@0.4.0-rc.1` 的锁文件记录其 engines 为 `node: ^24.22.3 || >=26.13.1`（低于下限时 pnpm 默认只告警）。构建脚本自身零依赖，但调用 `npm pack`，需要本机有可用的 npm CLI。
 
-打包流程（`scripts/build-package.mjs`）：未知参数或位置参数会在任何写入与 npm 调用之前直接报错（exit 1），值参数（`--version`/`--tag`/`--registry`）缺值同样报错；`scripts/pack.mjs` 也做同样的参数校验（已知参数：`--major` `--minor` `--patch` `--keep` `--dry-run` `--version` `--tag` `--registry` `--publish`）。构建前先校验版本号格式与必含源文件是否存在（27 项，含 `LICENSES/MIT.txt`）；`npm pack` 先落在 `publish/` 下的临时 staging 目录，校验 tarball 里必须有 `package.json`、`lib/index.js`、`lib/client.js`、`cordis.patch.yml`、预设文件与许可/声明文件等（完整清单见 `scripts/build-package.mjs` 的 `REQUIRED_ENTRIES`），并拒绝把 `node_modules/`、`publish/`、`scripts/` 打进包内。只有校验通过后才把 tarball 安装进 `publish/`（同名目标先备份再替换）；新 tarball 安装成功（若带 `--publish` 则发布成功）之后才删除旧的 `dsh-octavia-*.tgz` 与根目录旧 tarball。任何失败（`npm pack`、条目校验、tarball 缺失、`npm publish` 失败）都会还原 `package.json`、清理 staging 目录并恢复/保留旧 tarball；`--dry-run` 只读，不改版本、不建目录、不调用 npm。
+打包流程（`scripts/build-package.mjs`）：未知参数或位置参数会在任何写入与 npm 调用之前直接报错（exit 1），值参数（`--version`/`--tag`/`--registry`）缺值同样报错；`scripts/pack.mjs` 也做同样的参数校验（已知参数：`--major` `--minor` `--patch` `--keep` `--dry-run` `--version` `--tag` `--registry` `--publish`）。构建前先校验版本号格式与必含源文件是否存在（28 项，含 `LICENSES/MIT.txt`）；`npm pack` 先落在 `publish/` 下的临时 staging 目录，校验 tarball 里必须有 `package.json`、`lib/index.js`、`lib/client.js`、`lib/yaml-subset.js`、`cordis.patch.yml`、预设文件与许可/声明文件等（完整清单见 `scripts/build-package.mjs` 的 `REQUIRED_ENTRIES`），并拒绝把 `node_modules/`、`publish/`、`scripts/` 打进包内。只有校验通过后才把 tarball 安装进 `publish/`（同名目标先备份再替换）；新 tarball 安装成功（若带 `--publish` 则发布成功）之后才删除旧的 `dsh-octavia-*.tgz` 与根目录旧 tarball。发布前的任何失败（`npm pack`、条目校验、tarball 缺失、`npm publish` 失败、未带 `--publish` 时旧 tarball 清理失败）都会还原 `package.json`、清理 staging 目录并恢复/保留旧 tarball；`--publish` 成功之后才发生的旧 tarball / 同名备份清理失败不回滚已发布的版本：保留新版本号与新 tarball，把删不掉的路径留在原地并打印 `[build-package] WARNING: cleanup failed after publish: ...`，仍以 exit 0 结束（清理遇到同名目录时先以 `BuildError` 指名该路径、拒绝删除目录）；`--dry-run` 只读，不改版本、不建目录、不调用 npm。
 
 ## 快捷按钮
 
@@ -57,7 +57,7 @@ node scripts/build-package.mjs --publish --tag next  # 打包后直接 npm publi
 - 已选 octavia 时，再点一下切回切换前的预设（通常是官方默认预设）。
 - 会话一旦开始就无法再切预设：按钮不再提供切换，但 octavia 回答期间会保持可见（只读状态，显示「octavia 正在回答…」提示与打字动画），其余已开始会话仍自动隐藏；`agentPresets` 不可用或 octavia 预设未注册时按钮也不显示。
 
-该按钮复用 `ctx.remote.agentPresets.list()/select()` 与宿主的预设切换逻辑，不依赖梁神插件，也不需要修改 DSH 本体。
+该按钮复用 `ctx.remote.agentPresets.list()/select()` 与宿主的预设切换逻辑（会话投影缺失时经 `remote.agentPresets.composed(sessionId)` 回退读取并缓存），不依赖梁神插件，也不需要修改 DSH 本体。回退读取带 10 s 超时（`composedTimeoutMs`）：字符串结果缓存为正结果，`null` 缓存为“宿主未组合预设”的负结果，超时/失败不写缓存、留待下一次事件刷新；按钮通过 `aria-describedby` 关联一段视觉隐藏、随状态更新的提示文本；错误文案与已激活指示灯/边框在浅色/深色主题下分别使用满足 WCAG 对比度的颜色（视觉未验证，见「0.4.1 变更摘要」）。
 
 > 注意：插件要求 `@deepseek-ai/schemastery`（已在 dependencies，pnpm 会带）；**不要**用 `npm install` 装进这个仓库后把 `node_modules` 一起发布——`npm pack` 不会带 node_modules，装端由 profile 的 pnpm 解析。
 
@@ -85,10 +85,10 @@ npm test                                    # = node --test tests/（tests/index
 npm run check:rules                         # 规则锚点自检（见 scripts/check-dispatcher-rules.mjs）
 node scripts/check-dispatcher-rules.mjs --self-test   # 验证缺锚点时确实报错
 npm run check:syntax                        # node --check 全部 lib/presets/scripts/tests 源文件
-npm run pack:dry-run                        # 只读打包预检（报告 27 项必含源文件）
+npm run pack:dry-run                        # 只读打包预检（报告 28 项必含源文件）
 ```
 
-`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点（R0–R9 各节内锚点 + Windows 附则单独锚定 + 改标题/删条款/删附则标记的负例）与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、subagent-routes 纯函数、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）、tool-catalog-paging.test.mjs（PTC 分页限制回归）、working-context.test.mjs（工作上下文折叠）、client-quick.test.mjs（快捷按钮状态机）、build-scripts.test.mjs（临时副本 + 假 npm CLI：未知参数先报错、dry-run 不落盘、打包/校验/publish 失败回滚 `package.json` 并保留旧 tarball、无 staging 残留、成功后清理旧 tarball）、preset 组合回归（已退役的 workflow/Ralph 行、ralph 工具摘要与无效 subagent 配置键不得回归，宿主声明不再带退役包垫片，client inject 用 `remote:agentPresets` 冒号键、随包 frontend-evidence skill 行与 SKILL.md）、frontend-evidence-skill.test.mjs（随包 SKILL.md frontmatter 解析、注册对象、缺 frontmatter 报错、apply 注册到 skills 服务、enabled:false 不注册）。
+`tests/` 覆盖：dispatch-guard（计划模式只读门、委托门、睡眠门、三源 planMode、fail-open）、dispatcher-rules 锚点（R0–R9 各节内锚点 + Windows 附则单独锚定 + 改标题/删条款/删附则标记的负例）与 `withDispatcherRules` 幂等、fact-ledger 两种 wire 形状与去重/截断/撤销、空白归一/标签上限/失败调用过滤、subagent-routes 纯函数（默认/继承路由、半对参数与未授权路由的拒绝文案）、tool-catalog 的 `parseToolsSdkSurface`（legacy `interface ToolArgsMap` 与新版 per-tool 围栏两种格式）、tool-catalog-paging.test.mjs（分页限制回归：assemble 不在 SDK 渲染后安装限制、post-execute 安装与 PTC root 下不变 deny 集不重装、失败激活不计入、native root 每次重同步重装限制）、working-context.test.mjs（工作上下文折叠与失败调用过滤）、client-quick.test.mjs（快捷按钮状态机、composed 超时/负缓存、aria-describedby、状态订阅与设置订阅告警）、build-scripts.test.mjs（临时副本 + 假 npm CLI：未知参数先报错、dry-run 不落盘、打包/校验/publish 失败回滚 `package.json` 并保留旧 tarball、无 staging 残留、成功后清理旧 tarball、`--publish` 成功后清理失败仅警告保留、未发布时清理遇同名目录回滚并指名该目录）、preset 组合回归（已退役的 workflow/Ralph 行、ralph 工具摘要与无效 subagent 配置键不得回归，宿主声明不再带退役包垫片，client inject 用 `remote:agentPresets` 冒号键、随包 frontend-evidence skill 行与 SKILL.md；0.4.1 新增：PTC 预算 1024/10、progress-updates/time-context 行、pruner 8192/4096/1024、三行分页配置一致、行内注释反诱饵）、tool-activate-ptc.test.mjs（PTC/native 激活文案、already-active、tool_activate 摘要与目录渲染）、paging.test.mjs（分页/失败判定纯函数：校验、分区、LRU 淘汰、idleReclaim、失败调用不计入）、frontend-evidence-skill.test.mjs（随包 SKILL.md frontmatter 解析、注册对象、缺 frontmatter 报错、apply 注册到 skills 服务、enabled:false 不注册）、yaml-subset.test.mjs（YAML 子集解析：`!!js` 仅接受单行表达式、`|`/`>` 块标量指示符被拒、空表达式报错、`readPresetDefinition` 无宿主依赖读取预设目录）。
 
 测试不进发布包：`package.json` 的 `files` 只含 `lib/**/*.js`、`presets`、`locale` 等，`npm pack` 不会带上 `tests/` 与 `scripts/`。
 
@@ -96,21 +96,33 @@ CI：`.github/workflows/ci.yml` 在 push / pull_request 上跑 `ubuntu-latest` +
 
 ## 结构
 
-- `lib/index.js` —— 宿主半边：激活时向 `agentPresets` 注册表声明预设，设置变更时重新声明。
+- `lib/index.js` —— 宿主半边：激活时向 `agentPresets` 注册表声明预设，设置变更时重新声明；YAML 子集组合解析拆在 `lib/yaml-subset.js`（零依赖，可单独测试），`!!js` 只接受单行表达式、拒绝 `|`/`>` 块标量指示符。
 - `lib/client.js` —— 浏览器半边：在 `conversation.input.left` 槽位注册 octavia 快捷切换按钮。
 - `presets/octavia/`
   - `preset.yml` + `agent.cordis.yml` —— 预设组成（persona、minimal-prompt、工具目录、分页、事实台账、派单守卫、子代理路由、委派组等）。
   - `dispatcher-rules.mjs` —— octavia 的中文调度规则全文（R0/R-G/R1/R-T/R2/R5/R6/R-W/R7/R8/R9 + Windows 附则）。
   - `frontend-evidence-skill.mjs` + `skills/frontend-evidence/SKILL.md` —— 随包的前端四层证据 skill（四层模型 + 调试 / 视觉验证 / 状态矩阵 / CWV 诊断 / 测试有效性审计 / 提交前检查六个 playbook）：`ctx.skills.register` 进宿主 skill 注册表的 preset 层，仅 octavia 会话可见，按需加载正文。
   - 其余 `.mjs` 为 minimal-prompt / tool-catalog / paging / dispatch-guard 等机制实现。
+- `prompt/` —— 前端 / 后端审计与优化提示词（本地文档，不随 npm 包发布）。
 - `tests/` —— node:test 测试与聚合入口（不随 npm 包发布）。
 - `scripts/check-dispatcher-rules.mjs` —— 规则锚点自检：R0–R9 每节内锚点 + Windows 附则标记，缺任一锚点即 exit 1 并指名。
 - `scripts/check-syntax.mjs` —— 对 `lib/*.js`、`presets/octavia/*.mjs`、`scripts/*.mjs`、`tests/*.mjs`、`tests/*.js` 逐个跑 `node --check` 并报告检查数量。
+
+## 0.4.1 变更摘要（相对 0.4.0）
+
+- 预设组成：`agent.cordis.yml` 挂载 `progress-updates` 与 `time-context` 两行；`tool-result-pruner` 阈值改为 8192/4096/1024；`tool-registry-ptc` 预算 pin 为 `maxSubCallsPerMinute: 1024`、`maxParallelSubCalls: 10`（与当前宿主默认一致）；`minimal-prompt.mjs` 保留 `behavior:progress-updates` 节。
+- PTC 分页（F-01）：`system-prompt/assemble` 不再安装工具限制（宿主先渲染 `tools:sdk` 并固定本步 bindings，assemble 里改限制会与模型看到的 SDK 不一致）；限制改由 `agent/created`（可读到全量面的 native root）与 `tools/post-execute`（顶层调用结束后）同步，下一个模型步生效；同一 deny 集在 PTC root 下复用已装限制不重装，native root 每次重同步会先解除旧限制以重读隐藏工具再重装；`tools/post-execute` 用 `result.isError` + `exec.callId` 避免把失败的 native `tool_activate` 重放为激活；`agent/disposed` 解除限制并清两处缓存。
+- PTC 文案：`tool_activate` 的描述、already-active 错误、激活结果、精选摘要与目录措辞按 `wirePresentationFor(agent)` 区分 PTC（`await tools.<name>({ ... })`）与 native（on the wire / 直接调用），不再在 PTC 下承诺“on the wire”。
+- 工具事实与规则：`fact_register` 把 `fact`/`tag`/`revoke` 的空白折叠为单行（tag ≤ 40 字符、去方括号、空标签视为无）；native `tool/call`/`tool/result` 中失败的调用既不记入事实也不撤销事实；`working-context` 的 active namespace 同样排除失败调用；`subagent-routes` 改为无默认子路由时继承父路由并按 allowlist 校验（此前误报 missing pair），有默认路由但未授权时直接点名该默认路由，半对参数不指责父/默认路由；dispatcher R2 按 `list_subagent_models` 实际输出改写；`web_search` 摘要更正为默认最多 10 个 query（宿主 `WEB_SEARCH_MAX_QUERIES = 10`）。
+- 客户端：`composed()` 加 10 s 超时；`null` 结果作负缓存（不再泄漏进 lever 状态）；`api-session/status` 订阅失败写一条 warn 且不阻断加载；按钮增加 `aria-describedby` 指向视觉隐藏的当前提示；错误文案与已激活指示灯/边框在浅/深主题下改用满足 WCAG 对比度的字面量（复算值：浅色 error 5.15:1、浅色 lamp 5.02:1、暗色 error 6.14:1；旧宿主 token 浅色 error 4.50:1、暗色 4.24:1、浅色 lamp 1.90:1）。**视觉未验证**：未在 DSH Web GUI 实拍同视口/同主题 Before/After 截图；上述为 WCAG 公式复算，真实宿主 token 与浏览器渲染未实测（视觉模型/像素 diff 未跑）。
+- 构建/宿主：`build-package.mjs` 拒绝删除同名目录（`lstatSync` + `BuildError` 指名路径）；`--publish` 成功后的旧 tarball/备份清理失败只警告并保留新版本/新 tarball、exit 0，未发布时的清理失败仍回滚；`release.cmd` 加 SPDX 头（保持 CRLF）；`lib/index.js` 的 `!!js` 只接受单行表达式，拒绝 `|`/`>` 块标量指示符；YAML 子集解析器拆到零依赖的 `lib/yaml-subset.js` 以便测试。
+
+---
 
 ## 致谢与许可
 
 **本包原创部分（MITNC-1.0）**：`presets/octavia/preset.yml` 元数据、locale 字符串、客户端切换按钮、打包脚本（`scripts/`）、随包 `frontend-evidence` skill（`presets/octavia/frontend-evidence-skill.mjs` 与 `presets/octavia/skills/frontend-evidence/SKILL.md`），以及为 octavia 编写的宿主声明部分，以 **MIT + NO CLAUDE License (MITNC-1.0)** 发布，SPDX-License-Identifier: `LicenseRef-MITNC-1.0`，全文见 `LICENSE`。MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的被排除方（Anthropic, PBC 及其关联方）保留全部权利。
 
-**Apache-2.0 部分**：改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）的机制实现文件（`minimal-prompt.mjs`、`tool-catalog.mjs`、`tool-activate.mjs`、`working-context.mjs`、`paging.mjs`、`wire-presentation.mjs`、`fact-ledger.mjs`、`subagent-routes.mjs`、`dispatch-guard.mjs` 等）与 `presets/octavia/dispatcher-rules.mjs` 保持 Apache-2.0，不属于 MITNC-1.0。dispatcher 规则是对 dsh-liangshen 所带梁神 Dispatcher Rules 块的中文改编（规则概念源自 MIT 的 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription)，经梁神传入），按 octavia 的验收与波次机制重写，该文件同样按 Apache-2.0 处理。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE` 与随包的 `LICENSES/Apache-2.0.txt`。
+**Apache-2.0 部分**：改编自 [dsh-liangshen](https://github.com/zhu1090093659/dsh-web)（@linxin666，Apache-2.0）的机制实现文件（`minimal-prompt.mjs`、`tool-catalog.mjs`、`tool-activate.mjs`、`working-context.mjs`、`paging.mjs`、`wire-presentation.mjs`、`fact-ledger.mjs`、`subagent-routes.mjs`、`dispatch-guard.mjs`、`lib/yaml-subset.js` 等）与 `presets/octavia/dispatcher-rules.mjs` 保持 Apache-2.0，不属于 MITNC-1.0。dispatcher 规则是对 dsh-liangshen 所带梁神 Dispatcher Rules 块的中文改编（规则概念源自 MIT 的 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription)，经梁神传入），按 octavia 的验收与波次机制重写，该文件同样按 Apache-2.0 处理。这些第三方组件各自保留原许可，不随本包重新授权，详见 `NOTICE` 与随包的 `LICENSES/Apache-2.0.txt`。
 
 **MIT 来源**：DeepSeek Harness 内置 preset 组合（Copyright DeepSeek）、[dsh-anchored-standard](https://github.com/xiaobright/dsh-anchored-standard)（Copyright (c) 2026 xiaobright, portions Copyright (c) 2026 DeepSeek）与 [dsh-chatgpt-subscription](https://github.com/Aa728848/dsh-chatgpt-subscription) 为 MIT 许可；其归属记录于 `NOTICE`，MIT 许可全文随包提供于 `LICENSES/MIT.txt`。

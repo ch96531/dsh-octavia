@@ -65,9 +65,9 @@ export const DISPATCHER_RULES = `[角色判定] 首条用户消息是任务 brie
 - [blocked 处理] 回报 blocked 或不确定：暂停受影响 lane → ask_user_question 问老大 → 更新 brief 后 send_message 让它继续；不许猜着往下做。
 
 ## R2 · 模型路由（先看可用，再决定怎么派）
-先看 list_subagent_models（PTC 下 tools.list_subagent_models）是否存在、本会话 allowlist 是否生效：
-- [Listed] 输出末尾有「Authorized child routes for this Session」且至少一条＝强制路由。list_subagent_models({}) 列全部授权 provider/model 对，({ provider }) 列该 provider 的模型；它是唯一事实来源，不翻本地配置/仓库代码，不信「模型选择可选」。provider、model 分开传（model 不带 provider/ 前缀，需要时加 reasoning_effort），先写决策行 route: provider/model；守卫硬拒缺一半、缺成对或不在清单的路由——不省参数、不试错。委派工具已挂载但无 provider/model 字段＝INHERIT：孩子跑你的路由，给路由会被拒——按实际拿到的参数行动。
-- [Unlisted] 工具在但 allowlist 未生效：省略 provider/model 走常规继承/默认（合法，≠「模型选择被关了」；省略是选择不是违规）；照常 R3-R6 派单；汇总提一句本会话没有记录 allowlist；真需按任务选模型才提 Settings -> Subagents，不停下来等。
+先看 list_subagent_models（PTC 下 tools.list_subagent_models）是否存在，并按其实际返回确认可显式选择的 route：
+- [Listed] 调用成功并列出 provider/模型＝可显式选择的授权路由（当前宿主不输出页脚标记，照实际返回读）：list_subagent_models({}) 列出有授权路由的 provider（每行 provider.id — provider.name），({ provider }) 列出该 provider 的授权模型，({ provider, model }) 列出该模型的 Reasoning efforts。它是唯一事实来源，不翻本地配置/仓库代码，不信「模型选择可选」。provider、model 分开传（model 不带 provider/ 前缀，需要时加 reasoning_effort），先写决策行 route: provider/model；守卫硬拒缺一半、缺成对或不在清单的路由——不省参数、不试错。委派工具已挂载但无 provider/model 字段＝INHERIT：孩子跑你的路由，给路由会被拒——按实际拿到的参数行动。
+- [Unlisted] 工具在但返回 (no LLM providers) 或未列出你需要的 provider/模型：allowlist 未生效或没有该路由——省略 provider/model 走常规继承/默认（合法，≠「模型选择被关了」；省略是选择不是违规）；照常 R3-R6 派单；汇总提一句本会话没有记录 allowlist；真需按任务选模型才提 Settings -> Subagents，不停下来等。
 - [Unmounted] list_subagent_models 不存在且 subagent 无路由字段：什么都不强制——不报错、不抱怨、不送用户去设置；省略 route 行照常 R3-R6。
 subagent_fork 用本会话播种（评审、续写等要这段上下文时）：继承你的路由，同路由最省（不欠 route 行、前缀与 KV 缓存复用），到不了异构路由——要异构路由在 subagent 上显式给。Listed 下 fork 前确认自己的 provider/model 在清单里，不在就改用授权路由的 subagent。按任务性质选模型，同批同类一致。
 

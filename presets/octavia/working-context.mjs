@@ -10,7 +10,7 @@ import {
   DEFAULT_MAX_ACTIVE_NAMESPACES,
   DEFAULT_PAGED_TOOL_PATTERNS,
   TOOL_ACTIVATE_NAME,
-  erroredCallId,
+  failedCallIdsOf,
   integerAtLeast,
   latestVisiblePluginMessage,
   reconcileStepMessage,
@@ -64,7 +64,7 @@ function clipTitle(title) {
   return `${title.slice(0, MAX_TITLE_CHARS - 3)}...`
 }
 
-/** Fold all fields and failed-call ids in one pass; skip activation replay when no activation exists. */
+/** Precompute failed-call ids, then fold all fields in one pass; skip activation replay when no activation exists. */
 export function renderWorkingContext(events, options) {
   const patterns = options?.pagedToolPatterns ?? DEFAULT_PAGED_TOOL_PATTERNS
   const maxActive = options?.maxActiveNamespaces ?? DEFAULT_MAX_ACTIVE_NAMESPACES
@@ -72,15 +72,13 @@ export function renderWorkingContext(events, options) {
   const list = Array.isArray(events) ? events : []
   const plan = { seen: false, active: false }
   const facts = []
-  const errored = new Set()
+  const errored = failedCallIdsOf(list)
   let todos
   let sawActivation = false
   for (const event of list) {
     foldPlanMode(plan, event)
     todos = foldTodos(todos, event)
-    applyFactLedgerEvent(facts, event)
-    const failedCallId = erroredCallId(event)
-    if (failedCallId !== undefined) errored.add(failedCallId)
+    applyFactLedgerEvent(facts, event, errored)
     if ((event?.type === 'tool/call' || event?.type === 'tool/ptc-dispatch') && event.data?.name === TOOL_ACTIVATE_NAME) {
       sawActivation = true
     }

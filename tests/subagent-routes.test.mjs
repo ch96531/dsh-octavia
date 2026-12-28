@@ -18,6 +18,15 @@ import {
 
 const ALLOWED = [{ provider: 'unigate', model: 'uniPro' }]
 const plainAgent = { session: { header: { origin: 'user' } } }
+/** An agent whose latest request header exposes an inherited route. */
+function parentAgent(provider = 'unigate', model = 'uniPro') {
+  return {
+    session: {
+      header: { origin: 'user' },
+      requestHeader: () => ({ config: { provider, model } }),
+    },
+  }
+}
 /** Fake live model-selection service with the given allowlist and default child route. */
 function service(allowed, defaultRoute) {
   return { allowedRoutes: () => allowed, defaultRoute: () => defaultRoute }
@@ -72,15 +81,66 @@ test('denial wording names the host model-selection allowlist, not a session all
   assert.equal(inherited.includes('Session'), false)
 })
 
-test('delegationDenialReason allows a live-service authorized route and default route', () => {
+test('delegationDenialReason allows a live-service authorized route and default route, and names a bad default', () => {
   const base = { agent: plainAgent, toolName: 'subagent', getModelSelection: () => service(ALLOWED) }
   assert.equal(delegationDenialReason({ ...base, args: { provider: 'unigate', model: 'uniPro' } }), undefined)
   const withDefault = { ...base, getModelSelection: () => service(ALLOWED, { provider: 'unigate', model: 'uniPro' }) }
   assert.equal(delegationDenialReason({ ...withDefault, args: {} }), undefined)
-  // A default route outside the allowlist is not accepted.
+  // A default route outside the allowlist is rejected by naming that route, not the parent.
   const badDefault = { ...base, getModelSelection: () => service(ALLOWED, { provider: 'x', model: 'y' }) }
-  const noDefault = delegationDenialReason({ ...badDefault, args: {} })
-  assert.ok(typeof noDefault === 'string' && noDefault.includes('names no provider or model'))
+  const badDefaultReason = delegationDenialReason({ ...badDefault, args: {} })
+  assert.ok(typeof badDefaultReason === 'string')
+  assert.ok(badDefaultReason.includes('"x/y"'))
+  assert.ok(badDefaultReason.includes('Host model-selection allowlist'))
+  assert.equal(badDefaultReason.includes('calling agent\'s route'), false)
+  assert.equal(badDefaultReason.includes('parent route'), false)
+})
+
+test('an omitted route inherits an authorized parent when no default route is configured', () => {
+  const agent = parentAgent()
+  assert.equal(delegationDenialReason({ agent, toolName: 'subagent', args: {}, modelSelection: service(ALLOWED) }), undefined)
+  assert.equal(delegationDenialReason({ agent, toolName: 'subagent', args: {}, modelSelection: { allowedRoutes: () => ALLOWED } }), undefined)
+})
+
+test('an omitted route is denied with inherited wording when the parent is not authorized', () => {
+  const reason = delegationDenialReason({
+    agent: parentAgent('unigate', 'other'),
+    toolName: 'subagent',
+    args: {},
+    modelSelection: service(ALLOWED),
+  })
+  assert.ok(typeof reason === 'string')
+  assert.ok(reason.includes('keeps its child on "unigate/other"'))
+  assert.ok(reason.includes('Its child cannot be re-routed'))
+  assert.ok(reason.includes('Host model-selection allowlist'))
+  assert.equal(reason.includes('names only'), false)
+  assert.equal(reason.includes('default route'), false)
+})
+
+test('a default route outside the allowlist is denied by naming it, without calling the parent unauthorized', () => {
+  const reason = delegationDenialReason({
+    agent: parentAgent(),
+    toolName: 'subagent',
+    args: {},
+    modelSelection: service(ALLOWED, { provider: 'x', model: 'y' }),
+  })
+  assert.ok(typeof reason === 'string')
+  assert.ok(reason.includes('"x/y", which is not on the Host model-selection allowlist'))
+  assert.equal(reason.includes('calling agent\'s route'), false)
+  assert.equal(reason.includes('parent route'), false)
+  assert.equal(reason.includes('names only'), false)
+})
+
+test('half a route pair is still denied accurately even when a default route exists', () => {
+  const base = { agent: parentAgent(), modelSelection: service(ALLOWED, { provider: 'x', model: 'y' }) }
+  for (const [args, anchor] of [[{ provider: 'unigate' }, 'names only provider'], [{ model: 'uniPro' }, 'names only model']]) {
+    const reason = delegationDenialReason({ ...base, toolName: 'subagent', args })
+    assert.ok(typeof reason === 'string')
+    assert.ok(reason.includes(anchor))
+    assert.ok(reason.includes('Host model-selection allowlist'))
+    assert.equal(reason.includes('"x/y"'), false)
+    assert.equal(reason.includes('which the Host model-selection allowlist does not authorize'), false)
+  }
 })
 
 test('delegationDenialReason denies an unauthorized route', () => {

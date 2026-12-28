@@ -25,6 +25,9 @@ export const PLAN_POLICY_SECTION_NAME = 'plan:policy'
 /** Keep the official Agent Teams guidance while the host's Team mode is on. */
 export const TEAM_POLICY_SECTION_NAME = 'team:policy'
 
+/** Keep the host progress-updates guidance mounted by the generic preset row. */
+export const PROGRESS_UPDATES_SECTION_NAME = 'behavior:progress-updates'
+
 /** Keep the official PTC SDK sections so programs receive complete tool contracts. */
 export const PTC_SECTION_NAMES = ['tools:ptc-only', 'tools:sdk']
 
@@ -689,6 +692,7 @@ export function apply(ctx, config) {
       ...(keepPlanPolicy ? [PLAN_POLICY_SECTION_NAME] : []),
       ...(wireHasRunCode ? PTC_SECTION_NAMES : []),
       TEAM_POLICY_SECTION_NAME,
+      PROGRESS_UPDATES_SECTION_NAME,
       ...keepSections,
     ])
     const availableNames = new Set(assembled.sections.map(section => section?.name))

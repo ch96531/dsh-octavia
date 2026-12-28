@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { DISPATCHER_RULES, DISPATCHER_RULES_APPENDIX, DISPATCHER_RULES_WITH_APPENDIX } from '../presets/octavia/dispatcher-rules.mjs'
-import { DISPATCHER_RULES_HEADING, FILE_TOUCH_TOOL_NAMES, PERSONA_SECTION_NAMES, isMcpOnDemandToolsSection, resolveDshHome, withDispatcherRules } from '../presets/octavia/minimal-prompt.mjs'
+import { DISPATCHER_RULES_HEADING, FILE_TOUCH_TOOL_NAMES, PERSONA_SECTION_NAMES, PROGRESS_UPDATES_SECTION_NAME, apply as applyMinimalPrompt, isMcpOnDemandToolsSection, resolveDshHome, withDispatcherRules } from '../presets/octavia/minimal-prompt.mjs'
 import { APPENDIX_MARKERS, HARD_CONSTRAINTS, PREAMBLE_MARKERS, SECTION_ANCHORS, SECTION_HEADINGS, findMissingAnchors } from '../scripts/check-dispatcher-rules.mjs'
 
 test('dispatcher rules keep every named section heading in order', () => {
@@ -197,4 +197,36 @@ test('a missing appendix reports every appendix marker and leaves R9 anchors alo
   const broken = DISPATCHER_RULES_WITH_APPENDIX.replace(DISPATCHER_RULES_APPENDIX, '')
   assert.notEqual(broken, DISPATCHER_RULES_WITH_APPENDIX)
   assert.deepEqual(findMissingAnchors(broken), APPENDIX_MARKERS.map(marker => 'appendix anchor ' + marker))
+})
+
+test('the rule text does not name retired orchestration tools', () => {
+  for (const retired of ['dsh-workflow-ptc', 'dsh-tool-workflow', 'dsh-tool-ralph', 'workflowEngine', 'ralph']) {
+    assert.equal(DISPATCHER_RULES_WITH_APPENDIX.includes(retired), false, retired)
+  }
+})
+
+test('minimal-prompt keeps the host progress-updates section while dropping unrelated sections', async () => {
+  const handlers = {}
+  const warnings = []
+  applyMinimalPrompt({
+    on(event, handler) { (handlers[event] ??= []).push(handler); return () => {} },
+    logger: { warn: (...args) => warnings.push(args.join(' ')) },
+  }, {})
+  const sections = [
+    { name: 'deployment:persona', text: 'persona text' },
+    { name: PROGRESS_UPDATES_SECTION_NAME, text: 'Send the user a 1–2 sentence update before starting and at natural checkpoints.' },
+    { name: 'plan:policy', text: 'plan policy' },
+    { name: 'team:policy', text: 'team policy' },
+    { name: 'tools:sdk', text: 'interface ToolArgsMap {}' },
+    { name: 'unrelated:host-section', text: 'dropped' },
+  ]
+  const agent = { session: { header: { cwd: 'D:\\CodeProjectDir\\dsh-octavia' } } }
+  const out = await handlers['system-prompt/assemble'][0]({}, { agent }, async () => ({ sections }))
+  const names = out.sections.map(section => section.name)
+  for (const expected of ['deployment:persona', 'plan:policy', 'team:policy', 'tools:sdk', PROGRESS_UPDATES_SECTION_NAME]) {
+    assert.ok(names.includes(expected), 'kept ' + expected)
+  }
+  assert.equal(names.includes('unrelated:host-section'), false, 'unrelated section is still dropped')
+  assert.deepEqual(warnings, [])
+  assert.equal(PROGRESS_UPDATES_SECTION_NAME, 'behavior:progress-updates')
 })

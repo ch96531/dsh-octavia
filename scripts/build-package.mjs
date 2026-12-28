@@ -23,7 +23,7 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -117,6 +117,7 @@ const REQUIRED_ENTRIES = [
 	"package.json",
 	"lib/index.js",
 	"lib/client.js",
+	"lib/yaml-subset.js",
 	"cordis.patch.yml",
 	"presets/octavia/preset.yml",
 	"presets/octavia/agent.cordis.yml",
@@ -163,6 +164,9 @@ function tarballStem(name) {
 
 function removeIfExists(target, label) {
 	if (!existsSync(target)) return;
+	// rmSync without recursive throws a bare ERR_FS_EISDIR for directories; name
+	// the stray path in a BuildError instead so the operator knows what to remove.
+	if (lstatSync(target).isDirectory()) fail(label + " is a directory, not a tarball; refusing to remove it (remove it manually)");
 	rmSync(target, { force: true });
 	console.log("[build-package] removed " + label);
 }
@@ -321,17 +325,33 @@ function main() {
 		}
 
 		// Only a fully successful run cleans up older builds.
+		// A cleanup failure is fatal (and rolled back) only before publish. Once
+		// npm publish succeeded the release cannot be undone: keep the new
+		// version and tarball, warn about the residue and still exit 0 (G1-2).
+		const cleanup = function (target, remove) {
+			try {
+				remove();
+			} catch (error) {
+				if (!published) throw error;
+				const detail = error && error.message ? error.message : String(error);
+				console.warn("[build-package] WARNING: cleanup failed after publish: " + detail + "; left in place: " + relative(rootDir, target));
+			}
+		};
 		for (const entry of staleInPublish) {
 			const stale = join(publishDir, entry);
 			if (stale === targetPath) continue;
-			removeIfExists(stale, "stale tarball " + relative(rootDir, stale));
+			cleanup(stale, function () { removeIfExists(stale, "stale tarball " + relative(rootDir, stale)); });
 		}
 		for (const entry of staleInRoot) {
-			removeIfExists(join(rootDir, entry), "root tarball " + entry);
+			const stale = join(rootDir, entry);
+			cleanup(stale, function () { removeIfExists(stale, "root tarball " + entry); });
 		}
 		// The new tarball is installed, published (if asked) and old builds are
 		// gone: drop the same-name backup, if any.
-		if (install && install.backupPath) rmSync(install.backupPath, { force: true });
+		if (install && install.backupPath) {
+			const backupPath = install.backupPath;
+			cleanup(backupPath, function () { rmSync(backupPath, { force: true }); });
+		}
 		install = undefined;
 	} catch (error) {
 		rollbackInstall(install, published);

@@ -54,6 +54,24 @@ test('todos and facts render unchanged alongside the plan-mode line', () => {
   assert.equal(reset, '[Working Context: plan mode: on]')
 })
 
+test('failed native fact_register calls stay out of the rendered working context', () => {
+  const result = (callId, isError = false) => ({ type: 'tool/result', data: { message: { isError, source: { callId } } } })
+  // An aborted native pin logs tool/call + tool/result(isError:true) without running execute.
+  const abortedPin = renderWorkingContext([
+    { type: 'tool/call', data: { callId: 'c1', name: 'fact_register', arguments: { fact: 'aborted pin', tag: 'aborted' } } },
+    result('c1', true),
+  ])
+  assert.equal(abortedPin, undefined)
+  // A failed native revoke must not drop an existing fact.
+  const kept = renderWorkingContext([
+    { type: 'tool/call', data: { callId: 'c1', name: 'fact_register', arguments: { fact: 'kept fact', tag: 'keep' } } },
+    result('c1'),
+    { type: 'tool/call', data: { callId: 'c2', name: 'fact_register', arguments: { revoke: 'keep' } } },
+    result('c2', true),
+  ])
+  assert.equal(kept, '[Working Context: key facts: kept fact [keep]]')
+})
+
 /** Build a fake ctx whose planMode service returns the given state. */
 function pluginCtx(planModeState) {
   const handlers = {}

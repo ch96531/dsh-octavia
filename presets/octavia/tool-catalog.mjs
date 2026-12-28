@@ -10,6 +10,7 @@ import {
   DEFAULT_IDLE_RECLAIM_STEPS,
   DEFAULT_MAX_ACTIVE_NAMESPACES,
   TOOL_ACTIVATE_NAME,
+  failedCallIdsOf,
   integerAtLeast,
   latestVisiblePluginMessage,
   namespaceOf,
@@ -187,9 +188,9 @@ export const CURATED_TOOL_SUMMARIES = new Map([
   ['wait_agent', 'Wait for input at the next step: agent messages, completion notifications and user steering (`timeout_ms`, 10000 to 3600000, default 30000).'],
   ['interrupt_agent', 'Ask a subagent to stop its current work (`agent`); the call returns without waiting for it to settle.'],
   ['ask_user_question', 'Ask the user a concise question and wait for the answer (`questions`: id, question, optional header, options, and custom input).'],
-  ['web_search', 'Search the web for current information (one to four `queries`); returns a merged summary and its source URLs.'],
+  ['web_search', 'Search the web for current information (`queries`, up to 10 per call by default); returns a merged summary and its source URLs.'],
   ['skill', 'Load the full instructions of one session skill (`name`); call it before acting on a task that names or matches a skill.'],
-  ['tool_activate', 'Load one paged tool namespace back onto the wire and into the generated SDK (`namespace`, exactly as the catalog names it).'],
+  ['tool_activate', 'Load one paged tool namespace into the session\'s tool surface and generated SDK (`namespace`, exactly as the catalog names it); its tools become callable on the next request.'],
   ['fact_register', 'Pin one key fact into the working context (`fact`, optional `tag`), or unpin with `revoke`; at most twelve short facts stay pinned.'],
   ['list_mcp_resources', 'List the resources an MCP server exposes (`server`, optional `cursor`).'],
   ['list_mcp_resource_templates', 'List the parameterized resource URI templates of one MCP server (`server`, optional `cursor`).'],
@@ -302,7 +303,7 @@ export function renderCatalogText(entries, presentation = 'native', inactive = [
       ]
   const footer = inactive.length === 0
     ? 'This is the complete current list and replaces any earlier available-tools list in this session.'
-    : 'This is the current on-wire list and replaces any earlier available-tools list in this session.'
+    : 'This is the current tool list and replaces any earlier available-tools list in this session.'
   // State paged reachability explicitly because native and PTC expose different surfaces.
   const inactiveReachability = presentation === 'ptc'
     ? 'The page covers the whole surface here, not the wire alone: these namespaces are unreachable from inside a program too until they are activated.'
@@ -310,7 +311,7 @@ export function renderCatalogText(entries, presentation = 'native', inactive = [
   const activate = presentation === 'ptc' ? 'await tools.tool_activate' : 'tool_activate'
   const inactiveBlock = inactive.length === 0 ? [] : [
     '',
-    'These tool namespaces are registered but currently paged out of the wire:',
+    'These tool namespaces are registered but currently paged out of the active tool surface:',
     inactiveReachability,
     'Activate only the namespaces you need. Their tools become available on the next request.',
     '<inactive_namespaces>',
@@ -780,11 +781,6 @@ export function apply(ctx, config) {
     }
   }
 
-  /**
-   * Recompute the restriction from durable events and store the withheld
-   * namespaces for the catalog. A refused or unusable scoped view leaves the
-   * scope unpaged.
-   */
   const scopedToolsOf = (agent) => {
     const agentCtx = agent?.ctx
     if (agentCtx === undefined || agentCtx === null) return undefined
@@ -799,25 +795,59 @@ export function apply(ctx, config) {
     }
   }
 
-  const syncScopePaging = (agent) => {
-    clearScopePaging(agent)
+  const sameNames = (left, right) => left.length === right.length && left.every((name, index) => name === right[index])
+
+  /**
+   * Recompute the restriction from durable events and store the withheld
+   * namespaces for the catalog. A refused or unusable scoped view leaves the
+   * scope unpaged. Under a PTC root an unchanged deny set keeps the installed
+   * restriction so post-execute resyncs do not churn the host registry; a
+   * native root lifts the restriction to re-read the hidden tools and
+   * reinstalls it.
+   */
+  const syncScopePaging = (agent, extraErroredCallId) => {
+    const previous = agentPaging.get(agent)
     // Retract first so every early return cannot leave a stale activation namespace.
     publishPagedSurface(agent, undefined)
 
     const tools = scopedToolsOf(agent)
     if (tools === undefined || typeof tools.restrict !== 'function') {
       warnOnce('paging-runtime', 'no scoped tools view to page through — the paged namespaces stay reachable through a program in this session')
+      clearScopePaging(agent)
       return undefined
     }
 
-    // Read with the restriction lifted; an unpopulated registry is not an assembly failure.
-    const fullSurface = readSurface(agent, undefined, { quiet: true, forPaging: true }) ?? []
-    if (fullSurface.length === 0) return undefined
+    // Read the full surface. A PTC root keeps its pinned pre-restriction surface
+    // (its scoped read offers only run_code), so an installed restriction can
+    // stay in place while it is read. A native root hides restricted names from
+    // the scoped read; lift the previous restriction only when it hides a
+    // previously withheld tool.
+    let fullSurface = readSurface(agent, undefined, { quiet: true, forPaging: true }) ?? []
+    if (previous !== undefined) {
+      const seen = new Set(fullSurface.map(tool => tool?.name))
+      if (previous.withheld.some(name => !seen.has(name))) {
+        clearScopePaging(agent)
+        fullSurface = readSurface(agent, undefined, { quiet: true, forPaging: true }) ?? []
+      }
+    }
+    if (fullSurface.length === 0) {
+      clearScopePaging(agent)
+      return undefined
+    }
     // One full-surface partition feeds activation, restriction, and catalog summaries.
     const allPaged = partitionWireTools(fullSurface, pagedToolPatterns, [])
     // Publish before restricting so activation can still report fully active namespaces.
     publishPagedSurface(agent, allPaged.inactive)
-    const active = replayActivations(sessionEvents(agent?.session), maxActiveNamespaces, pagedToolPatterns, undefined, idleReclaimSteps).active
+    const events = sessionEvents(agent?.session)
+    let failedCallIds
+    if (extraErroredCallId !== undefined) {
+      // The host appends the settled tool/result after tools/post-execute; keep
+      // this call's failure visible to the replay instead of counting a failed
+      // native tool_activate as an activation.
+      failedCallIds = failedCallIdsOf(events)
+      failedCallIds.add(String(extraErroredCallId))
+    }
+    const active = replayActivations(events, maxActiveNamespaces, pagedToolPatterns, failedCallIds, idleReclaimSteps).active
     const activeNames = new Set(active)
     const withheld = []
     const inactive = new Map()
@@ -830,16 +860,24 @@ export function apply(ctx, config) {
         withheld.push(tool.name)
       }
     }
-    if (withheld.length === 0) return undefined
+    if (withheld.length === 0) {
+      clearScopePaging(agent)
+      return undefined
+    }
     withheld.sort()
-
+    if (previous !== undefined && agentPaging.get(agent) === previous && sameNames(previous.withheld, withheld)) {
+      previous.active = active
+      previous.inactive = inactive
+      return previous
+    }
+    clearScopePaging(agent)
     try {
       const dispose = tools.restrict({ deny: withheld })
       if (typeof dispose !== 'function') {
         warnOnce('paging-runtime', 'the tool registry did not confirm the paging restriction — the paged namespaces stay reachable through a program in this session')
         return undefined
       }
-      const state = { active, inactive, dispose }
+      const state = { active, inactive, withheld, dispose }
       agentPaging.set(agent, state)
       return state
     } catch (err) {
@@ -850,12 +888,16 @@ export function apply(ctx, config) {
   }
 
   /**
-   * Sync restrictions before prompt providers render; a restriction installed in
-   * the assembly waterfall would affect only the next request.
+   * Sync restrictions only between model steps. The host renders `tools:sdk`
+   * (and pins the step's bindings) before the assemble waterfall runs, so a
+   * restriction installed inside `system-prompt/assemble` would disagree with
+   * the SDK the model was given. `agent/created` (when the full surface is
+   * readable) and `tools/post-execute` (after a step's calls) run before the
+   * next step captures its tool surface.
    */
-  const syncBeforeAssembly = (agent) => {
+  const syncPaging = (agent, extraErroredCallId) => {
     if (agent === undefined) return undefined
-    return syncScopePaging(agent)
+    return syncScopePaging(agent, extraErroredCallId)
   }
 
 
@@ -961,16 +1003,19 @@ export function apply(ctx, config) {
     return merged.length > 0 ? merged : undefined
   }
 
-  // `agent/created` passes the payload object, not the agent. Page here before
-  // the first assembly so resumed scopes are restricted on their first request.
+  // `agent/created` passes the payload object, not the agent. Page here when
+  // the full surface is readable (a native root); under a PTC root this is a
+  // no-op and the first post-execute installs the restriction instead.
   ctx.on('agent/created', ({ agent }) => {
-    syncBeforeAssembly(agent)
+    syncPaging(agent)
   })
 
-  // Release the restriction with the agent so a recycled key cannot inherit it.
+  // Release the restriction and both paging caches with the agent so a
+  // recycled key cannot inherit them.
   ctx.on('agent/disposed', ({ agent }) => {
     agentCatalogState.delete(agent)
     agentPagingSurface.delete(agent)
+    publishPagedSurface(agent, undefined)
     clearScopePaging(agent)
   })
 
@@ -981,10 +1026,20 @@ export function apply(ctx, config) {
     || toolName === 'run_code'
     || namespaceOf(toolName, pagedToolPatterns) !== undefined
 
-  /** Resync after replay-relevant calls so the next assembly sees the updated page. */
-  ctx.on('tools/post-execute', (exec, _result, next) => {
+  /**
+   * Resync after a completed top-level call so the next assembly sees the
+   * updated page. Nested program calls commit their durable dispatch record
+   * after this hook and are covered by their top-level `run_code` call.
+   */
+  ctx.on('tools/post-execute', (exec, result, next) => {
     const agent = exec?.agent
-    if (mayMovePaging(agent, exec?.name)) syncBeforeAssembly(agent)
+    // The settled tool/result event is appended after this hook; pass the
+    // failed call id explicitly so a failed native tool_activate is not replayed
+    // as an activation.
+    const failedCallId = result?.isError === true ? exec?.callId : undefined
+    if (exec?.parent === undefined && mayMovePaging(agent, exec?.name)) {
+      syncPaging(agent, failedCallId)
+    }
     return next()
   }, { prepend: true })
 
@@ -997,7 +1052,6 @@ export function apply(ctx, config) {
     const effectivePresentation = collapsedTransport() ? 'ptc' : 'native'
     publishWirePresentation(agent, effectivePresentation)
 
-    syncBeforeAssembly(agent)
     const restrictionInstalled = agent !== undefined && agentPaging.has(agent)
 
     const assembled = await next()
@@ -1022,6 +1076,13 @@ export function apply(ctx, config) {
           agentPagingSurface.set(agent, parsed)
         }
         surface = parsed
+        // Publish the pre-restriction paged partition for tool_activate without
+        // installing a restriction in this waterfall (the SDK above was already
+        // rendered from the current bindings).
+        const pinned = agentPagingSurface.get(agent)
+        if (pinned !== undefined) {
+          publishPagedSurface(agent, partitionWireTools(pinned, pagedToolPatterns, []).inactive)
+        }
       }
     }
 

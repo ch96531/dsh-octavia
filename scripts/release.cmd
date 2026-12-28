@@ -1,4 +1,5 @@
 @echo off
+rem SPDX-License-Identifier: LicenseRef-MITNC-1.0
 setlocal
 rem One-click release packaging for Windows: double-click scripts\release.cmd, or run it from a terminal.
 rem Runs from the package root, so publish\*.tgz lands next to package.json.

@@ -164,7 +164,7 @@ export function erroredCallId(event) {
   return callId === undefined ? undefined : String(callId)
 }
 
-function failedCallIdsOf(events) {
+export function failedCallIdsOf(events) {
   const errored = new Set()
   for (const event of events) {
     const callId = erroredCallId(event)

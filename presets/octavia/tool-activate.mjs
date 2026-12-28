@@ -15,6 +15,7 @@ import {
   validatePagedToolPatterns,
 } from './paging.mjs'
 import { pagedNamespacesFor } from './tool-catalog.mjs'
+import { wirePresentationFor } from './wire-presentation.mjs'
 
 export const name = 'octavia-tool-activate'
 
@@ -123,7 +124,7 @@ export function apply(ctx, config) {
     // This log-only meta-tool stays callable inside remote SSH execution hosts.
     host: 'independent',
     description: [
-      `Load one paged tool namespace back onto the wire and into the generated SDK. The session catalog summarizes the paged namespaces; activating one makes its tools callable from the next request on.`,
+      `Load one paged tool namespace back into the session's tool surface and the generated SDK. The session catalog summarizes the paged namespaces; activating one makes its tools callable from the next request on. Under PTC, call them inside a program with await tools.<name>({ ... }); in native mode, call them directly.`,
       `At most ${maxActiveNamespaces} namespaces stay active; going over evicts the least recently used back to the catalog summary.`,
       ...(idleReclaimSteps > 0 ? [`Idle namespaces (no successful call for ${idleReclaimSteps} steps) are reclaimed at the next activation or compaction, never mid-turn; a reclaimed namespace returns to the catalog summary and can be activated again.`] : []),
       'Target must be a paged, currently inactive namespace exactly as the catalog names it.',
@@ -175,13 +176,18 @@ export function apply(ctx, config) {
       ))
       const projection = projectActivation(events, maxActiveNamespaces, pagedToolPatterns, namespace, idleReclaimSteps)
       if (projection.wasActive) {
-        throw new Error(`namespace "${namespace}" is already active; its tools are on the wire`)
+        throw new Error(wirePresentationFor(agent) === 'ptc'
+          ? `namespace "${namespace}" is already active; its tools are already declared in the generated SDK`
+          : `namespace "${namespace}" is already active; its tools are on the wire`)
       }
 
       const tools = paged.get(namespace)
+      const ptc = wirePresentationFor(agent) === 'ptc'
       const lines = [
         `Activated namespace "${namespace}" (${tools.length} tool${tools.length === 1 ? '' : 's'}): ${tools.join(', ')}.`,
-        'Its tools are on the wire from the next request; call them directly by name.',
+        ptc
+          ? 'Its tools are available from the next request; call them from a program with await tools.<name>({ ... }).'
+          : 'Its tools are on the wire from the next request; call them directly by name.',
       ]
       for (const evicted of projection.evicted) {
         lines.push(`Least recently used namespace "${evicted}" was paged out (capacity ${maxActiveNamespaces}); its summary stays in the catalog and tool_activate can reload it.`)

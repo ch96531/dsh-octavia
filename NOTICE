@@ -38,8 +38,9 @@ Third-party components included or adapted in this package:
   presets/octavia/dispatcher-rules.mjs (Chinese adaptation of the liangshen
   dispatcher block),
   icon.svg (unmodified), cordis.patch.yml (row id/name changed for octavia),
-  and the preset declaration host half of lib/index.js. These files remain
-  under Apache-2.0; the full Apache-2.0 text ships with this package as
+  the preset declaration host half of lib/index.js, and lib/yaml-subset.js
+  (the YAML-subset composition parser split out of lib/index.js). These files
+  remain under Apache-2.0; the full Apache-2.0 text ships with this package as
   LICENSES/Apache-2.0.txt (also available at
   http://www.apache.org/licenses/LICENSE-2.0).
 
