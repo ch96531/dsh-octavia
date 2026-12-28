@@ -567,3 +567,192 @@ test("J-c7: the dead web-ui-octavia roster id is gone; unrelated settings do not
 	await waitFor(() => listCalls.length === 2);
 	c.dispose();
 });
+
+test("FE-B1: a composed() that never settles times out, releases in-flight, and is retried by the next event", async () => {
+	const composedCalls = [];
+	const { remote } = makeRemote({
+		async list() { return { ok: true, value: { presets: [octavia, standard] } }; },
+		composed(id) {
+			composedCalls.push(id);
+			if (composedCalls.length === 1) return new Promise(() => {});
+			return Promise.resolve({ ok: true, value: "octavia" });
+		}
+	});
+	const env = makeCtx({ list: makeList({ A: { id: "A", blank: true } }), remote });
+	const c = new OctaviaQuickController(env.ctx, { listTimeoutMs: 200, composedTimeoutMs: 10, retryDelayMs: 5, retryMaxDelayMs: 5 });
+	c.start();
+	await waitFor(() => c.rows !== void 0);
+	const face = c.face("A");
+	await waitFor(() => composedCalls.length === 1);
+	assert.equal(c.composedInFlight.has("A"), true, "the hanging composed() is tracked in flight");
+	await waitFor(() => c.composedInFlight.size === 0, 1000);
+	assert.deepEqual(composedCalls, ["A"], "a timeout alone does not start polling");
+	await sleep(20);
+	assert.deepEqual(composedCalls, ["A"], "no retry happens without a refresh-triggering event");
+	remote.emit("api-session/status");
+	await waitFor(() => composedCalls.length === 2);
+	await waitFor(() => face.store.getSnapshot().state === "on");
+	assert.equal(c.composedBySession.get("A"), "octavia");
+	assert.deepEqual(composedCalls, ["A", "A"]);
+	c.dispose();
+});
+
+test("FE-B1: a null composed() result is negatively cached so spaced events do not re-request it", async () => {
+	const composedCalls = [];
+	const { remote } = makeRemote({
+		async list() { return { ok: true, value: { presets: [octavia, standard] } }; },
+		async composed(id) { composedCalls.push(id); return { ok: true, value: null }; }
+	});
+	const env = makeCtx({ list: makeList({ A: { id: "A", blank: true } }), remote });
+	const c = new OctaviaQuickController(env.ctx, { listTimeoutMs: 200, composedTimeoutMs: 50 });
+	c.start();
+	await waitFor(() => c.rows !== void 0);
+	const face = c.face("A");
+	await waitFor(() => c.composedBySession.has("A"));
+	assert.equal(c.composedBySession.get("A"), null, "null is cached as an answered 'no preset composed'");
+	await waitFor(() => face.store.getSnapshot().state === "off");
+	for (let i = 0; i < 3; i += 1) {
+		remote.emit("api-session/status");
+		await sleep(8);
+	}
+	remote.emit("settings/document-updated", "octavia");
+	await sleep(30);
+	assert.deepEqual(composedCalls, ["A"], "negative cache survives repeated events and refreshes");
+	assert.equal(c.composedBySession.get("A"), null);
+	assert.equal(face.store.getSnapshot().state, "off", "a null composed result is not shown as the octavia preset");
+	assert.equal(face.store.getSnapshot().engaged, false);
+	c.dispose();
+});
+
+test("FE-B1: failed composed() responses clear in-flight without caching and are retried on the next event", async () => {
+	const composedCalls = [];
+	let step = 0;
+	const { remote } = makeRemote({
+		async list() { return { ok: true, value: { presets: [octavia, standard] } }; },
+		composed(id) {
+			composedCalls.push(id);
+			step += 1;
+			if (step === 1) throw new Error("composed offline");
+			if (step === 2) return { ok: false, error: { code: "gateway/internal", message: "offline" } };
+			return { ok: true, value: "octavia" };
+		}
+	});
+	const env = makeCtx({ list: makeList({ A: { id: "A", blank: true } }), remote });
+	const c = new OctaviaQuickController(env.ctx, { listTimeoutMs: 200, composedTimeoutMs: 50, retryDelayMs: 2, retryMaxDelayMs: 2 });
+	c.start();
+	await waitFor(() => c.rows !== void 0);
+	const face = c.face("A");
+	await waitFor(() => composedCalls.length === 1 && c.composedInFlight.size === 0);
+	assert.equal(c.composedBySession.has("A"), false, "a thrown composed() is not cached");
+	remote.emit("api-session/status");
+	await waitFor(() => composedCalls.length === 2 && c.composedInFlight.size === 0);
+	assert.equal(c.composedBySession.has("A"), false, "ok:false is not cached");
+	remote.emit("api-session/status");
+	await waitFor(() => composedCalls.length === 3);
+	await waitFor(() => face.store.getSnapshot().state === "on");
+	assert.equal(c.composedBySession.get("A"), "octavia");
+	assert.deepEqual(composedCalls, ["A", "A", "A"]);
+	c.dispose();
+});
+
+test("FE-C1: the button is described by the current hint through aria-describedby", async () => {
+	const plugin = setupPlugin({
+		byId: {
+			A: { id: "A", blank: true, projectionValues: { agentPreset: "standard" } },
+			B: { id: "B", blank: true, projectionValues: { agentPreset: "octavia" } },
+			C: { id: "C", blank: false, running: true, projectionValues: { agentPreset: "octavia" } }
+		},
+		agentPresets: {
+			async list() { return { ok: true, value: { presets: [octavia, { ...standard, isDefault: true }] } }; }
+		}
+	});
+	const hintOf = (tree) => {
+		const button = findAll(tree, (node) => node.type === "button")[0];
+		assert.ok(button, "the lever renders a button");
+		const id = button.props["aria-describedby"];
+		assert.equal(typeof id, "string", "button carries aria-describedby");
+		assert.ok(id.startsWith("octavia-quick-hint-"), "hint id is namespaced");
+		const target = findAll(tree, (node) => node.props?.id === id)[0];
+		assert.ok(target, "aria-describedby resolves inside the rendered tree");
+		assert.equal(target.props.className, "octavia-quick-hint");
+		assert.equal(target.props["aria-hidden"], undefined, "the description stays exposed to assistive tech");
+		return { button, text: nodeText(target) };
+	};
+	const faceA = plugin.face("A");
+	await waitFor(() => faceA.store.getSnapshot().state === "off");
+	let tree = render(faceA);
+	let { button, text } = hintOf(tree);
+	assert.equal(text, faceA.t("quick.hint.pull"));
+	assert.equal(text, "启用 octavia 模式");
+	assert.equal(button.props["aria-label"], faceA.t("quick.a11y"), "the accessible name branch is unchanged");
+	assert.equal(findAll(tree, (node) => node.props?.className === "octavia-quick")[0].props.title, text, "tooltip and description agree");
+	faceA.store.set({ ...faceA.store.getSnapshot(), busy: true });
+	tree = render(faceA);
+	({ button, text } = hintOf(tree));
+	assert.equal(text, "启用 octavia 模式", "busy keeps the lever's hint");
+	assert.equal(button.props["aria-busy"], true);
+	faceA.store.set({ ...faceA.store.getSnapshot(), busy: false });
+	const faceB = plugin.face("B");
+	await waitFor(() => faceB.store.getSnapshot().state === "on");
+	tree = render(faceB);
+	({ button, text } = hintOf(tree));
+	assert.equal(text, "切回 Standard");
+	assert.equal(text, faceB.t("quick.hint.push", { preset: "Standard" }));
+	assert.equal(button.props["aria-label"], faceB.t("quick.a11y"));
+	const faceC = plugin.face("C");
+	await waitFor(() => faceC.store.getSnapshot().state === "locked" && faceC.store.getSnapshot().running === true);
+	tree = render(faceC);
+	({ button, text } = hintOf(tree));
+	assert.equal(text, "octavia 正在回答…");
+	assert.equal(text, faceC.t("quick.running"));
+	assert.equal(button.props["aria-label"], faceC.t("quick.running"));
+	plugin.env.dispose();
+});
+
+test("FE-C1: hint ids are namespaced and unique across two rendered instances", async () => {
+	const plugin = setupPlugin({
+		byId: {
+			A: { id: "A", blank: true, projectionValues: { agentPreset: "standard" } },
+			B: { id: "B", blank: true, projectionValues: { agentPreset: "standard" } }
+		},
+		agentPresets: { async list() { return { ok: true, value: { presets: [octavia, standard] } }; } }
+	});
+	const faceA = plugin.face("A");
+	const faceB = plugin.face("B");
+	await waitFor(() => faceA.store.getSnapshot().state === "off" && faceB.store.getSnapshot().state === "off");
+	const treeA = render(faceA);
+	const treeB = render(faceB);
+	const idA = findAll(treeA, (node) => node.type === "button")[0].props["aria-describedby"];
+	const idB = findAll(treeB, (node) => node.type === "button")[0].props["aria-describedby"];
+	assert.equal(typeof idA, "string");
+	assert.equal(typeof idB, "string");
+	assert.notEqual(idA, idB, "two mounted pills must not share a description id");
+	assert.equal(findAll(treeA, (node) => node.props?.id === idA).length, 1);
+	assert.equal(findAll(treeB, (node) => node.props?.id === idB).length, 1);
+	plugin.env.dispose();
+});
+
+test("FE-H1: a failing api-session/status subscription is warned and start() keeps loading", async () => {
+	const warnings = [];
+	const list = makeList({ A: { id: "A", blank: true, projectionValues: { agentPreset: "standard" } } });
+	const { remote, handlers: remoteHandlers } = makeRemote({
+		async list() { return { ok: true, value: { presets: [octavia, standard] } }; }
+	});
+	const originalOn = remote.$on.bind(remote);
+	const subscribed = [];
+	remote.$on = (event, listener) => {
+		subscribed.push(event);
+		if (event === "api-session/status") throw new Error("status events are not forwarded");
+		return originalOn(event, listener);
+	};
+	const env = makeCtx({ list, remote });
+	env.ctx.logger.warn = (...args) => { warnings.push(args.map(String).join(" ")); };
+	assert.doesNotThrow(() => apply(env.ctx));
+	const face = env.registered().inject("A");
+	await waitFor(() => face.store.getSnapshot().state === "off");
+	assert.deepEqual(subscribed, ["settings/document-updated", "api-session/status"]);
+	assert.equal(warnings.length, 1, "only the failing subscription warns");
+	assert.match(warnings[0], /^\[dsh-octavia\] api-session\/status subscription failed/);
+	assert.equal((remoteHandlers.get("settings/document-updated") ?? []).length, 1, "the earlier subscription remains active");
+	env.dispose();
+});
