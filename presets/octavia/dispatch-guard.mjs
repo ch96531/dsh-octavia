@@ -277,12 +277,9 @@ export function hasRunningChildSubagent(agent, ctx) {
     }
   }
 
-  const subagents = readService(ctx, 'subagents')
-  if (asRecord(subagents) !== undefined) {
-    const listed = callList(asRecord(subagents)?.['list'], subagents, agent)
-    if (entriesOf(listed).some(entry => entry['status'] === 'running')) return true
-  }
-
+  // J1: the host SubagentRuntime exposes rootOf/capacityOf/listDescendants but
+  // no list(); probing subagents.list was dead code. agents.list is the live
+  // source for running children.
   const agents = readService(ctx, 'agents')
   if (asRecord(agents) !== undefined) {
     const listed = callList(asRecord(agents)?.['list'], agents, agent, false)

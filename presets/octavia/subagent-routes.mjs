@@ -69,8 +69,29 @@ export function liveServiceDefaultRoute(service) {
   return provider !== undefined && model !== undefined ? { provider, model } : undefined
 }
 
-/** The latest request header owns the inherited route after a model switch. */
+/**
+ * Host parity: `agent.model.current()` is the recorded selection (`dsh-agent`
+ * model-selection.ts `current()`), while `session.requestHeader()?.config` is
+ * the PREVIOUS request header and can lag behind a model switch. Falls back to
+ * the header, then the agent options, for hosts or fixtures without `current()`.
+ */
 export function inheritedRouteOf(agent) {
+  let selection
+  try {
+    selection = typeof agent?.model?.current === 'function' ? agent.model.current() : undefined
+  } catch {
+    selection = undefined
+  }
+  const current = asRecord(selection)
+  const currentProvider = asString(current?.['provider'])
+  const currentModel = asString(current?.['model'])
+  if (currentProvider !== undefined || currentModel !== undefined) {
+    return {
+      provider: currentProvider,
+      model: currentModel,
+      reasoningEffort: asString(current?.['reasoningEffort']),
+    }
+  }
   let header
   try {
     header = typeof agent?.session?.requestHeader === 'function' ? agent.session.requestHeader() : undefined
@@ -100,6 +121,18 @@ export function authorizedRoutesText(routes) {
 export function namedRouteOf(args) {
   const record = asRecord(args) ?? {}
   return { provider: asString(record['provider']), model: asString(record['model']) }
+}
+
+/** J2: the host counts a lone reasoning_effort as an explicit request (model-selection.ts). */
+export function hasEffortOnly(args) {
+  const record = asRecord(args) ?? {}
+  return asString(record['reasoning_effort']) !== undefined
+    && asString(record['provider']) === undefined && asString(record['model']) === undefined
+}
+
+export function effortOnlyReason(toolName) {
+  return `subagent model selection: the call to "${toolName}" passes only reasoning_effort; "reasoning_effort" requires both "provider" and "model" `
+    + '(supply both or omit all three fields).'
 }
 
 export function delegationModeOf(toolName, explicitToolNames, inheritToolNames) {
@@ -210,6 +243,7 @@ export function delegationDenialReason(input) {
   const complete = named.provider !== undefined && named.model !== undefined
   if (mode === 'inherit') {
     if (complete) return overrideReason(toolName, named.provider, named.model, allowed)
+    if (hasEffortOnly(args)) return effortOnlyReason(toolName)
     return inheritedRouteDenial(agent, toolName, allowed)
   }
   // A complete pair must still face the allowlist even when the scoped probe
@@ -219,6 +253,9 @@ export function delegationDenialReason(input) {
     if (!complete) return inheritedRouteDenial(agent, toolName, allowed)
   }
   if (!complete) {
+    // J2: a lone reasoning_effort is the host's own argument error, not an
+    // omitted route; report it as such instead of blaming the default route.
+    if (hasEffortOnly(args)) return effortOnlyReason(toolName)
     // An omitted route uses the configured default child route when one exists;
     // without one, the host inherits the parent route and the allowlist checks it.
     if (named.provider === undefined && named.model === undefined) {

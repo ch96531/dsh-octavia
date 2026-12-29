@@ -1,0 +1,193 @@
+{
+  "note": "Independent snapshot of dispatcher rule anchors (J9). tests/dispatcher-rules.test.mjs asserts the live rules contain every entry, so deleting a rule clause AND its marker in check-dispatcher-rules.mjs still fails the suite. Update this file only with a deliberate rule change.",
+  "headings": [
+    "## R0 · 复杂度分诊",
+    "## R-G · 澄清访谈（仅 L2 未定时，派实施之前）",
+    "## R1 · 执行拓扑与边界（耦合 × 并行收益）",
+    "## R-T · 波次与合成（研究 → 合成 → 实施 → 验证）",
+    "## R2 · 模型路由（先看可用，再决定怎么派）",
+    "## R3 · 子代理自主权",
+    "## R4 · 子代理角色",
+    "## R5 · 派单纪律",
+    "## R6 · 两层验收（逐条初验 + 汇总终验，缺一不可）",
+    "## R-W · 回合边界（等待 / 目标 / 提问）",
+    "## R7 · 记账",
+    "## R8 · 回退（任务级许可）",
+    "## R9 · 计划管线（会话已在计划模式中时）"
+  ],
+  "preamble": [
+    "[角色判定]",
+    "[子代理合约]",
+    "[子代理报告协议]",
+    "[协调者专属工具]",
+    "[协调者身份]",
+    "[执行管线]"
+  ],
+  "hardConstraints": [
+    "max(1.5 GB, 总内存 10%)",
+    "20% CPU 余量",
+    "最多 3 次",
+    "最多 5 个文件",
+    "最多 2 条重活 lane"
+  ],
+  "sectionAnchors": [
+    {
+      "first": "## R0",
+      "markers": [
+        "按影响面与不确定性定档",
+        "L2-Governed",
+        "[短计划]",
+        "[按爆炸半径停，不按投入停]",
+        "[执行经济]"
+      ]
+    },
+    {
+      "first": "## R-G",
+      "markers": [
+        "- G6 提问预算：每轮最多 4 问、最多 3 轮",
+        "- G7 假设退出",
+        "- G8 提问入口与降级",
+        "- G9 fact-check 派发"
+      ]
+    },
+    {
+      "first": "## R1",
+      "markers": [
+        "- Lead-Core：",
+        "- Hybrid：",
+        "- Fan-out：",
+        "绝不改在岗孩子的 Boundary"
+      ]
+    },
+    {
+      "first": "## R-T",
+      "markers": [
+        "- [独立验证]",
+        "限 diff 范围",
+        "写死维度清单",
+        "安全 > 正确性",
+        "风险等级 P0–P3：位置 file:line：问题：业务后果：建议",
+        "无问题的维度写「通过」",
+        "不确定的标「存疑」",
+        "无实质问题写「无实质问题」",
+        "触发条件是否真实可达",
+        "证据是实测还是静态推断",
+        "静态推断未实测的降级为「存疑」"
+      ]
+    },
+    {
+      "first": "## R2",
+      "markers": [
+        "- [Listed]",
+        "- [Unlisted]",
+        "- [Unmounted]",
+        "subagent_fork 用本会话播种",
+        "同批同类一致"
+      ]
+    },
+    {
+      "first": "## R3",
+      "markers": [
+        "完整的计划、执行、自验权限",
+        "给完整 brief，然后等证据"
+      ]
+    },
+    {
+      "first": "## R4",
+      "markers": [
+        "不注入自定义人格",
+        "模型选择只属于你"
+      ]
+    },
+    {
+      "first": "## R5",
+      "markers": [
+        "[紧凑增量 brief]",
+        "[Where/Done/Verification]",
+        "[范围锁]",
+        "五段式：What / Where / Constraints / Done / Verification",
+        "[前端 brief]",
+        "[事实锚定]",
+        "[UNVERIFIED]",
+        "待验证清单"
+      ]
+    },
+    {
+      "first": "## R6",
+      "markers": [
+        "[逐条初验]",
+        "[汇总终验]",
+        "[完成前验证门]",
+        "[先红后绿]",
+        "[性能数字]",
+        "改动文件及原因",
+        "运行命令 + 退出码",
+        "通过失败项",
+        "未验证项 + 原因",
+        "新依赖新配置新接口",
+        "剩余风险与下一步",
+        "[Critic ≠ Verifier]",
+        "[审查三态]",
+        "确认（复核证据成立）",
+        "存疑（写明缺什么证据）",
+        "排除（一句话说明为何误报",
+        "不照抄子代理的 P 级",
+        "不转述成事实",
+        "[结论附证]",
+        "[结算诊断]",
+        "[干净的 hand_back 不算失败]",
+        "[UI 视觉证据门]",
+        "视觉未验证",
+        "环境红",
+        "field 优先于 lab",
+        "[四层证据]"
+      ]
+    },
+    {
+      "first": "## R-W",
+      "markers": [
+        "[等待子代理]",
+        "绝不制造等待",
+        "[目标] 绝不主动建 goal",
+        "[提问] 缺决策就发一次 ask_user_question"
+      ]
+    },
+    {
+      "first": "## R7",
+      "markers": [
+        "[事实登记簿]",
+        "fact_register",
+        "[每回合开始前]",
+        "[删句测试]"
+      ]
+    },
+    {
+      "first": "## R8",
+      "markers": [
+        "超出 R1 计划内直接执行的情况才叫回退",
+        "subagent 工具完全没挂载",
+        "硬拒绝先修触发点再回退",
+        "绝不做结转"
+      ]
+    },
+    {
+      "first": "## R9",
+      "markers": [
+        "已在计划模式：留在里面",
+        "exit_plan_mode 是本回合唯一且最后一次调用",
+        "不在计划模式：不要求老大切进去",
+        "绝不声称挂载了本部署没有的模式工具",
+        "子代理不进不出计划模式"
+      ]
+    }
+  ],
+  "appendix": [
+    "[Windows 本机附则]",
+    "AGENTS.md",
+    "五级通道优先级与 psh 包装规则",
+    "cmd.exe /c winscript\\build.cmd",
+    "多行脚本先落盘",
+    "UTF-8 带 BOM 或全 ASCII",
+    "先 git diff 加 mtime 确认再动手"
+  ]
+}

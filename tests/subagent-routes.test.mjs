@@ -175,6 +175,18 @@ test('inherit-only delegations require an authorized inherited route', () => {
   assert.ok(typeof denied === 'string' && denied.startsWith('subagent model selection:'))
 })
 
+test('J2: reasoning_effort alone is denied with the host-aligned wording, not as an omitted route', () => {
+  const base = { agent: parentAgent(), modelSelection: service(ALLOWED, { provider: 'x', model: 'y' }) }
+  const reason = delegationDenialReason({ ...base, toolName: 'subagent', args: { reasoning_effort: 'high' } })
+  assert.ok(typeof reason === 'string', 'effort-only must be denied')
+  assert.ok(reason.includes('reasoning_effort'), reason)
+  assert.ok(reason.includes('requires both'), reason)
+  assert.equal(reason.includes('default route'), false, 'must not blame the default route')
+  assert.equal(reason.includes('calling agent\'s route'), false, 'must not blame the parent route')
+  // A complete pair with effort still faces the allowlist normally.
+  assert.equal(delegationDenialReason({ ...base, toolName: 'subagent', args: { provider: 'unigate', model: 'uniPro', reasoning_effort: 'high' } }), undefined)
+})
+
 test('delegationDenialReason fails open without a live service or allowlist', () => {
   // No live service at all.
   assert.equal(delegationDenialReason({ agent: plainAgent, toolName: 'subagent', args: { provider: 'a', model: 'b' } }), undefined)
@@ -225,4 +237,23 @@ test('installSubagentRoutes stays quiet and enforces when the live service is pr
   const denied = run({ name: 'subagent', agent: plainAgent, arguments: { provider: 'unigate', model: 'other' } })
   assert.ok(typeof denied === 'string' && denied.includes('not on the Host model-selection allowlist'))
   assert.equal(warnings.length, 0)
+})
+
+test('H2: inheritedRouteOf prefers agent.model.current() over the stale request header', () => {
+  const agent = {
+    model: { current: () => ({ provider: 'new', model: 'n', reasoningEffort: 'high' }) },
+    session: { header: { origin: 'user' }, requestHeader: () => ({ config: { provider: 'old', model: 'o' } }) },
+  }
+  assert.deepEqual(inheritedRouteOf(agent), { provider: 'new', model: 'n', reasoningEffort: 'high' })
+  // current() says new/n; allowlist only holds old/o -> the fork must be denied, not allowed via the stale header.
+  const denied = delegationDenialReason({ agent, toolName: 'subagent_fork', args: {}, modelSelection: service([{ provider: 'old', model: 'o' }]) })
+  assert.ok(typeof denied === 'string' && denied.includes('"new/n"'), String(denied))
+})
+
+test('H2: inheritedRouteOf falls back to requestHeader, then options, when current() is absent or throws', () => {
+  const headerAgent = { session: { header: { origin: 'user' }, requestHeader: () => ({ config: { provider: 'h', model: 'm' } }) } }
+  assert.deepEqual(inheritedRouteOf({ ...headerAgent, model: { current: () => undefined } }), { provider: 'h', model: 'm', reasoningEffort: undefined })
+  assert.deepEqual(inheritedRouteOf({ ...headerAgent, model: { current: () => { throw new Error('boom') } } }), { provider: 'h', model: 'm', reasoningEffort: undefined })
+  const optionsOnly = { options: { provider: 'o', model: 'p' }, session: { header: { origin: 'user' }, requestHeader: () => undefined } }
+  assert.deepEqual(inheritedRouteOf(optionsOnly), { provider: 'o', model: 'p' })
 })

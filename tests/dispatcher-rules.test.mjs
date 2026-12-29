@@ -11,7 +11,53 @@ import assert from 'node:assert/strict'
 import { resolve } from 'node:path'
 import { DISPATCHER_RULES, DISPATCHER_RULES_APPENDIX, DISPATCHER_RULES_WITH_APPENDIX } from '../presets/octavia/dispatcher-rules.mjs'
 import { DISPATCHER_RULES_HEADING, FILE_TOUCH_TOOL_NAMES, PERSONA_SECTION_NAMES, PROGRESS_UPDATES_SECTION_NAME, apply as applyMinimalPrompt, isMcpOnDemandToolsSection, resolveDshHome, withDispatcherRules } from '../presets/octavia/minimal-prompt.mjs'
+import { readFileSync } from 'node:fs'
 import { APPENDIX_MARKERS, HARD_CONSTRAINTS, PREAMBLE_MARKERS, SECTION_ANCHORS, SECTION_HEADINGS, findMissingAnchors } from '../scripts/check-dispatcher-rules.mjs'
+
+// J9: an independent snapshot of the required anchors. The checker's own lists
+// are mutable, so a rule clause deleted together with its marker there would
+// otherwise keep every check green; this fixture is edited only on purpose.
+const SNAPSHOT = JSON.parse(readFileSync(new URL('./dispatcher-anchors.snapshot.json', import.meta.url), 'utf8'))
+function sectionText(first, second) {
+  const start = DISPATCHER_RULES_WITH_APPENDIX.indexOf(first)
+  if (start < 0) return undefined
+  const end = DISPATCHER_RULES_WITH_APPENDIX.indexOf(second, start + first.length)
+  if (end > start) return DISPATCHER_RULES_WITH_APPENDIX.slice(start, end)
+  return second === '[Windows 本机附则]' ? DISPATCHER_RULES_WITH_APPENDIX.slice(start) : undefined
+}
+
+test('J9: the live rules carry every anchor in the independent snapshot', () => {
+  const headings = DISPATCHER_RULES.split('\n').filter(line => line.startsWith('## '))
+  assert.deepEqual(headings, SNAPSHOT.headings)
+  for (const marker of SNAPSHOT.preamble) assert.ok(DISPATCHER_RULES.includes(marker), 'preamble marker missing: ' + marker)
+  for (const marker of SNAPSHOT.hardConstraints) assert.ok(DISPATCHER_RULES.includes(marker), 'hard constraint missing: ' + marker)
+  const boundaries = [...SNAPSHOT.headings.map(h => h.split(' ').slice(0, 2).join(' ')), '[Windows 本机附则]']
+  for (const section of SNAPSHOT.sectionAnchors) {
+    const index = boundaries.indexOf(section.first)
+    assert.ok(index >= 0, 'unknown section in snapshot: ' + section.first)
+    const body = sectionText(section.first, boundaries[index + 1])
+    assert.ok(body !== undefined, 'section not found in the rules: ' + section.first)
+    for (const marker of section.markers) {
+      assert.ok(body.includes(marker), section.first + ' is missing snapshot anchor: ' + marker)
+    }
+  }
+  const appendixStart = DISPATCHER_RULES_WITH_APPENDIX.indexOf(SNAPSHOT.appendix[0])
+  assert.ok(appendixStart >= 0, 'appendix heading missing')
+  const appendix = DISPATCHER_RULES_WITH_APPENDIX.slice(appendixStart)
+  for (const marker of SNAPSHOT.appendix) assert.ok(appendix.includes(marker), 'appendix marker missing: ' + marker)
+})
+
+test('J9: the checker lists still cover the independent snapshot', () => {
+  assert.deepEqual(SECTION_HEADINGS, SNAPSHOT.headings)
+  for (const marker of SNAPSHOT.preamble) assert.ok(PREAMBLE_MARKERS.includes(marker), 'checker dropped preamble marker: ' + marker)
+  for (const marker of SNAPSHOT.hardConstraints) assert.ok(HARD_CONSTRAINTS.includes(marker), 'checker dropped hard constraint: ' + marker)
+  for (const section of SNAPSHOT.sectionAnchors) {
+    const live = SECTION_ANCHORS.find(candidate => candidate.first === section.first)
+    assert.ok(live !== undefined, 'checker dropped section group: ' + section.first)
+    for (const marker of section.markers) assert.ok(live.markers.includes(marker), 'checker dropped ' + section.first + ' anchor: ' + marker)
+  }
+  for (const marker of SNAPSHOT.appendix) assert.ok(APPENDIX_MARKERS.includes(marker), 'checker dropped appendix marker: ' + marker)
+})
 
 test('dispatcher rules keep every named section heading in order', () => {
   const headings = DISPATCHER_RULES.split('\n').filter(line => line.startsWith('## '))
@@ -150,6 +196,28 @@ test('every dispatcher section from R0 to R9 has its own anchor group', () => {
   }
 })
 
+test('review findings carry the false-positive guard in R-T and R6', () => {
+  const rT = DISPATCHER_RULES.slice(DISPATCHER_RULES.indexOf('## R-T'), DISPATCHER_RULES.indexOf('## R2'))
+  for (const marker of ['触发条件是否真实可达', '证据是实测还是静态推断', '静态推断未实测的降级为「存疑」']) {
+    assert.ok(rT.includes(marker), 'missing R-T false-positive guard ' + marker)
+  }
+  const r6 = DISPATCHER_RULES.slice(DISPATCHER_RULES.indexOf('## R6'), DISPATCHER_RULES.indexOf('## R-W'))
+  for (const marker of ['[审查三态]', '确认', '存疑', '排除', '不照抄子代理的 P 级', '不转述成事实']) {
+    assert.ok(r6.includes(marker), 'missing R6 triage marker ' + marker)
+  }
+  const cases = [
+    ['## R-T', '触发条件是否真实可达'],
+    ['## R-T', '静态推断未实测的降级为「存疑」'],
+    ['## R6', '[审查三态]'],
+    ['## R6', '不照抄子代理的 P 级'],
+  ]
+  for (const [section, marker] of cases) {
+    const broken = DISPATCHER_RULES_WITH_APPENDIX.replace(marker, '')
+    assert.notEqual(broken, DISPATCHER_RULES_WITH_APPENDIX, marker)
+    const missing = findMissingAnchors(broken)
+    assert.ok(missing.includes(section + ' anchor ' + marker), section + ' / ' + marker + ' -> ' + JSON.stringify(missing))
+  }
+})
 test('appendix markers live inside the Windows appendix', () => {
   for (const marker of APPENDIX_MARKERS) {
     assert.ok(DISPATCHER_RULES_APPENDIX.includes(marker), 'missing appendix marker ' + marker)
@@ -229,4 +297,14 @@ test('minimal-prompt keeps the host progress-updates section while dropping unre
   assert.equal(names.includes('unrelated:host-section'), false, 'unrelated section is still dropped')
   assert.deepEqual(warnings, [])
   assert.equal(PROGRESS_UPDATES_SECTION_NAME, 'behavior:progress-updates')
+})
+
+test('R2 Unlisted reads (no LLM providers) as an active allowlist and keeps inherited routes checked', () => {
+  const r2 = DISPATCHER_RULES.slice(DISPATCHER_RULES.indexOf('## R2'), DISPATCHER_RULES.indexOf('## R3'))
+  assert.equal(r2.includes('allowlist 未生效'), false, 'must not read (no LLM providers) as a disabled allowlist')
+  assert.equal(r2.includes('走继承/默认（合法'), false, 'omitted routes are not unconditionally legal')
+  assert.ok(r2.includes('(no LLM providers) 恰好表示'), 'explains (no LLM providers)')
+  assert.ok(r2.includes('仅当你的当前路由（或宿主 defaultRoute）本身在清单内才通过'), 'states the inherited/default allowlist rule')
+  assert.ok(r2.includes('第一个 `/` 切分'), 'explains the provider/model split for slash-bearing model ids')
+  assert.ok(r2.includes('斜杠后的原文是 model'), 'tells the model to keep the slash-bearing model id')
 })

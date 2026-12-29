@@ -161,8 +161,12 @@ test('wait with running children denies pipelines and operator forms; real work 
   }
 })
 
-test('hasRunningChildSubagent falls back to the subagents list and fails open on errors', () => {
-  const runningCtx = { get(service) { return service === 'subagents' ? { list: () => [{ status: 'running' }] } : undefined } }
+test('hasRunningChildSubagent uses agents.list for running children and fails open on errors', () => {
+  const runningCtx = { get(service) {
+    if (service === 'agents') return { list: () => [{ status: 'running', parent: 'agent-1' }] }
+    if (service === 'subagents') return { list: () => { throw new Error('SubagentRuntime has no list()') } }
+    return undefined
+  } }
   assert.equal(hasRunningChildSubagent(agent, runningCtx), true)
   assert.equal(hasRunningChildSubagent(agent, { hasRunningChildren: () => { throw new Error('unreadable') } }), false)
   assert.equal(hasRunningChildSubagent(agent, {}), false)
