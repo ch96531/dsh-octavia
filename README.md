@@ -106,7 +106,18 @@ CI：`.github/workflows/ci.yml` 在 push / pull_request 上跑 `ubuntu-latest` +
 - `prompt/` —— 前端 / 后端审计与优化提示词（本地文档，不随 npm 包发布）。
 - `tests/` —— node:test 测试与聚合入口（不随 npm 包发布）。
 - `scripts/check-dispatcher-rules.mjs` —— 规则锚点自检：R0–R9 每节内锚点 + Windows 附则标记，缺任一锚点即 exit 1 并指名。
-- `scripts/check-syntax.mjs` —— 对 `lib/*.js`、`presets/octavia/*.mjs`、`scripts/*.mjs`、`tests/*.mjs`、`tests/*.js` 逐个跑 `node --check` 并报告检查数量。
+- `scripts/check-syntax.mjs` —— 递归遍历 `lib/`、`presets/octavia/`、`scripts/`、`tests/` 下的 `.js`/`.mjs` 源文件逐个跑 `node --check` 并报告检查数量。
+
+## 0.4.3 变更摘要（相对 0.4.2）
+
+- 模型路由：R2 [Unlisted] 与守卫语义对齐（`(no LLM providers)` 表示 allowlist 已生效但清单内 provider 未注册；省略 provider/model 仅当当前路由或宿主 defaultRoute 本身在清单内才通过）；[Listed] 说明清单行按第一个 `/` 切分，model 保留斜杠后原文（可含 `/`）。`subagent-routes.mjs` 的继承路由改读 `agent.model.current()`（宿主同源），只传 `reasoning_effort` 给出与宿主一致的诊断。
+- 规则与锚点：新增「审查三态」（确认/存疑/排除）与误报护栏条款；`check-dispatcher-rules.mjs` 同步锚点（75 → 84 markers）；新增独立快照 `tests/dispatcher-anchors.snapshot.json`，规则与锚点协同删改不再全绿。
+- `dispatch-guard.mjs`：删除对宿主不存在的 `SubagentRuntime.list()` 的死探测，`agents.list` 是运行子代理的唯一来源。
+- 客户端（`lib/client.js`）：`select()` 提交值在投影追上前不被陈旧投影覆盖；busy 改用 `aria-disabled` 保持键盘焦点；回答中提示改用互补文案 `quick.hint.running`，不再与 accessible name 重复播报；`sessionStorage` 记住的 previous preset 随会话离场或名单变化清理；`load()` 尾部异常转 warn。
+- 宿主设置：契约拆到零依赖 `lib/host-config.js`（`createConfigSchema(z)` / `resolveConfig` / `validateResolvedConfig`）；`idleReclaimSteps` schema 改 `z.natural()` 且 `resolveConfig` 再拒小数/负数/非数字；必含源文件 28 → 29 项（`lib/host-config.js`）。
+- 打包：stale tarball 清理先 lstat 预检（失败不丢旧发布物）；`--publish` 成功后 staging 清理失败仅 warn 并 exit 0（`scripts/staging-cleanup.mjs`）；`pack.mjs` 拒绝 `--keep` 与 `--major/--minor/--patch` 同传；`check-syntax.mjs` 递归扫描（33 → 37 文件）；`--registry`/`--tag` 在 Windows `npm.cmd` 回退路径拒绝 shell 元字符。
+- 许可归属统一：`lib/index.js`、`lib/yaml-subset.js` 整文件按 Apache-2.0；README / NOTICE / `presets/octavia/NOTICE` 三处表述一致（MITNC 清单不含宿主声明部分，Apache 清单含 `agent.cordis.yml`、`lib/index.js`、`lib/yaml-subset.js`、`icon.svg`、`cordis.patch.yml`）。
+- 测试：`npm test` 161 → 178（新增 R2/H2/H3/H5/H8/H9/H10/J2/J4/J5/J6/J7/J9/J10 用例与独立锚点快照）；CI 模拟（无 node_modules 副本）`node --test tests/` exit 0；`check:rules`、`--self-test`、`check:syntax`（37 files）、`pack:dry-run`（29 sources）全绿。
 
 ## 0.4.2 变更摘要（相对 0.4.1）
 
