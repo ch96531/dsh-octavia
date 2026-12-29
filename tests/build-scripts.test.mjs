@@ -22,11 +22,12 @@ const PATCH_BUMP = (() => {
 const OLD_TARBALL = 'dsh-octavia-' + BASE_VERSION + '.tgz'
 const NEW_TARBALL = 'dsh-octavia-' + PATCH_BUMP + '.tgz'
 
-// Keep in sync with REQUIRED_ENTRIES in scripts/build-package.mjs (28 entries).
+// Keep in sync with REQUIRED_ENTRIES in scripts/build-package.mjs (29 entries).
 const REQUIRED = [
   'package.json',
   'lib/index.js',
   'lib/client.js',
+  'lib/host-config.js',
   'lib/yaml-subset.js',
   'cordis.patch.yml',
   'presets/octavia/preset.yml',
@@ -137,7 +138,7 @@ test('build-package rejects unknown flags and positionals before writing or call
   }
 })
 
-test('build-package --dry-run reports 28 required sources and changes nothing', (t) => {
+test('build-package --dry-run reports 29 required sources and changes nothing', (t) => {
   const ctx = makeWork(t, 'dry')
   seedOldTarball(ctx.work, BASE_VERSION)
   writeFileSync(join(ctx.work, 'dsh-octavia-0.2.0.tgz'), 'root stale', 'utf8')
@@ -147,7 +148,7 @@ test('build-package --dry-run reports 28 required sources and changes nothing', 
   assert.ok(res.stdout.includes('would set version ' + BASE_VERSION + ' -> 9.9.9'), res.stdout)
   assert.ok(res.stdout.includes('would remove stale tarball'), res.stdout)
   assert.ok(res.stdout.includes('would remove root tarball dsh-octavia-0.2.0.tgz'), res.stdout)
-  assert.ok(res.stdout.includes('required sources present: 28'), res.stdout)
+  assert.ok(res.stdout.includes('required sources present: 29'), res.stdout)
   assert.ok(res.stdout.includes('would create'), res.stdout)
   assert.equal(readVersion(ctx.work), BASE_VERSION)
   assert.deepEqual(publishEntries(ctx.work), [OLD_TARBALL])
@@ -174,13 +175,45 @@ test('pack.mjs rejects unknown flags and positionals before bumping or calling n
   }
 })
 
+test('H9: post-publish staging cleanup warns instead of failing the release (pre-publish still throws)', async () => {
+  const { removeStagingDir } = await import('../scripts/staging-cleanup.mjs')
+  const boom = () => { throw new Error('EBUSY: resource busy or locked') }
+  const warnings = []
+  // After a successful publish the run must stay green and warn with the residue.
+  assert.doesNotThrow(() => removeStagingDir('/staging', { published: true, warn: (detail) => warnings.push(detail) }, boom))
+  assert.equal(warnings.length, 1)
+  assert.ok(warnings[0].includes('EBUSY'), warnings[0])
+  // Before publish the same failure is a real error.
+  assert.throws(() => removeStagingDir('/staging', { published: false, warn: () => {} }, boom), /EBUSY/)
+  assert.equal(warnings.length, 1, 'pre-publish failure is not downgraded to a warning')
+  // A healthy removal removes the directory and never warns.
+  const calls = []
+  removeStagingDir('/staging', { published: true, warn: () => warnings.push('unexpected') }, (dir, options) => { calls.push([dir, options]) })
+  assert.deepEqual(calls, [['/staging', { recursive: true, force: true }]])
+  assert.equal(warnings.length, 1)
+  // Nothing to do without a staging directory.
+  removeStagingDir(undefined, { published: false, warn: () => warnings.push('unexpected') }, boom)
+})
+
+test('H10: pack.mjs rejects --keep combined with a bump flag', (t) => {
+  const ctx = makeWork(t, 'keep-bump')
+  configure(ctx, { pack: 'ok', entries: REQUIRED })
+  for (const flag of ['--major', '--minor', '--patch']) {
+    const res = runScript(ctx, 'pack.mjs', ['--keep', flag, '--dry-run'])
+    assert.equal(res.status, 1, flag + ' exit=' + res.status)
+    assert.ok(res.stderr.includes('cannot be combined'), flag + ' stderr=' + res.stderr)
+    assert.equal(readVersion(ctx.work), BASE_VERSION)
+    assert.deepEqual(calls(ctx), [])
+  }
+})
+
 test('pack.mjs --dry-run previews the bump without writing or calling npm', (t) => {
   const ctx = makeWork(t, 'pack-dry')
   configure(ctx, { pack: 'ok', entries: REQUIRED })
   const res = runScript(ctx, 'pack.mjs', ['--dry-run'])
   assert.equal(res.status, 0, res.stderr)
   assert.ok(res.stdout.includes(BASE_VERSION + ' -> ' + PATCH_BUMP), res.stdout)
-  assert.ok(res.stdout.includes('required sources present: 28'), res.stdout)
+  assert.ok(res.stdout.includes('required sources present: 29'), res.stdout)
   assert.equal(readVersion(ctx.work), BASE_VERSION)
   assert.equal(existsSync(join(ctx.work, 'publish')), false)
   assert.deepEqual(calls(ctx), [])
@@ -290,6 +323,23 @@ test('build-package --publish keeps the new version and tarball when stale clean
   assert.equal(statSync(staleDir).isDirectory(), true)
   assert.equal(readFileSync(join(staleDir, 'keep.txt'), 'utf8'), 'keep me')
   assert.deepEqual(publishEntries(ctx.work), ['dsh-octavia-' + BASE_VERSION + '.tgz', 'dsh-octavia-9.9.9.tgz'].sort())
+})
+
+test('H5: a blocked stale target fails before any older tarball is removed', (t) => {
+  const ctx = makeWork(t, 'cleanup-precheck')
+  mkdirSync(join(ctx.work, 'publish'), { recursive: true })
+  const older = join(ctx.work, 'publish', 'dsh-octavia-0.0.1.tgz')
+  writeFileSync(older, 'PRECIOUS OLD RELEASE', 'utf8')
+  const staleDir = seedStaleDirectory(ctx.work, BASE_VERSION, 'keep me')
+  configure(ctx, { pack: 'ok', entries: REQUIRED, marker: 'precheck' })
+  const res = runScript(ctx, 'build-package.mjs', ['--version', '9.9.9'])
+  assert.equal(res.status, 1)
+  assert.equal(readVersion(ctx.work), BASE_VERSION)
+  assert.ok(res.stdout.includes('restored package.json'), res.stdout)
+  assert.ok(res.stderr.includes('stale tarball ' + join('publish', 'dsh-octavia-' + BASE_VERSION + '.tgz')), res.stderr)
+  assert.ok(res.stderr.includes('is a directory'), res.stderr)
+  assert.equal(existsSync(older), true, 'the older regular tarball survives the failed cleanup')
+  assert.equal(statSync(staleDir).isDirectory(), true)
 })
 
 test('build-package rolls back and names the stray directory when stale cleanup fails without --publish', (t) => {

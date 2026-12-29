@@ -26,6 +26,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeStagingDir } from "./staging-cleanup.mjs";
 
 const scriptDir = dirname(fileURLToPath(import.meta.url));
 const rootDir = resolve(scriptDir, "..");
@@ -96,15 +97,28 @@ function findNpmCli() {
 
 const npmCli = findNpmCli();
 
+// J3: cmd.exe re-parses arguments joined into a shell command line, so the
+// npm.cmd fallback must never receive shell metacharacters (a tag/registry
+// value or a path could otherwise inject a command).
+const WIN_SHELL_META = /[&|<>^"%!\r\n]/;
+
 function runNpm(npmArgs, options) {
 	const settings = options || {};
+	const usesShell = !npmCli && process.platform === "win32";
+	if (usesShell) {
+		const unsafe = npmArgs.find(function (arg) { return WIN_SHELL_META.test(String(arg)); });
+		if (unsafe !== undefined) {
+			fail("npm-cli.js was not found and the Windows npm.cmd fallback cannot safely pass argument " + JSON.stringify(unsafe)
+				+ " (shell metacharacters); install npm so node_modules/npm/bin/npm-cli.js exists, or drop the offending --tag/--registry value");
+		}
+	}
 	const command = npmCli ? process.execPath : (process.platform === "win32" ? "npm.cmd" : "npm");
 	const argv = npmCli ? [npmCli].concat(npmArgs) : npmArgs;
 	return execFileSync(command, argv, {
 		cwd: settings.cwd || rootDir,
 		encoding: "utf8",
 		stdio: settings.stdio || "pipe",
-		shell: !npmCli && process.platform === "win32"
+		shell: usesShell
 	});
 }
 
@@ -117,6 +131,7 @@ const REQUIRED_ENTRIES = [
 	"package.json",
 	"lib/index.js",
 	"lib/client.js",
+	"lib/host-config.js",
 	"lib/yaml-subset.js",
 	"cordis.patch.yml",
 	"presets/octavia/preset.yml",
@@ -328,6 +343,25 @@ function main() {
 		// A cleanup failure is fatal (and rolled back) only before publish. Once
 		// npm publish succeeded the release cannot be undone: keep the new
 		// version and tarball, warn about the residue and still exit 0 (G1-2).
+		// H5: verify every stale target is a removable file BEFORE removing any,
+		// so a blocked target cannot leave earlier deletions unrolled.
+		const staleTargets = [
+			...staleInPublish.map(function (entry) {
+				return { path: join(publishDir, entry), label: "stale tarball " + relative(rootDir, join(publishDir, entry)) };
+			}),
+			...staleInRoot.map(function (entry) {
+				return { path: join(rootDir, entry), label: "root tarball " + entry };
+			}),
+		];
+		let blockedLabel;
+		for (const target of staleTargets) {
+			if (!existsSync(target.path)) continue;
+			if (lstatSync(target.path).isDirectory()) {
+				blockedLabel = target.label + " is a directory, not a tarball; refusing to remove it (remove it manually)";
+				break;
+			}
+		}
+		if (blockedLabel !== undefined && !published) fail(blockedLabel);
 		const cleanup = function (target, remove) {
 			try {
 				remove();
@@ -366,7 +400,14 @@ function main() {
 		}
 		throw error;
 	} finally {
-		if (stagingDir) rmSync(stagingDir, { recursive: true, force: true });
+		// H9: once publish succeeded the release cannot be undone, so a locked
+		// staging directory must only warn (exit 0), matching the post-publish
+		// cleanup policy instead of flipping a green release to exit 1.
+		// H9: shared post-publish cleanup policy (scripts/staging-cleanup.mjs).
+		removeStagingDir(stagingDir, {
+			published,
+			warn: (detail) => console.warn("[build-package] WARNING: cleanup failed after publish: staging " + relative(rootDir, stagingDir) + "; left in place: " + detail),
+		});
 	}
 }
 

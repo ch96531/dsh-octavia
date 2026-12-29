@@ -7,11 +7,13 @@
  * files individually and ignores this entry.
  */
 import './build-scripts.test.mjs'
+import './check-syntax.test.mjs'
 import './client-quick.test.mjs'
 import './dispatch-guard.test.mjs'
 import './dispatcher-rules.test.mjs'
 import './fact-ledger.test.mjs'
 import './frontend-evidence-skill.test.mjs'
+import './host-config.test.mjs'
 import './paging.test.mjs'
 import './preset-composition.test.mjs'
 import './subagent-routes.test.mjs'

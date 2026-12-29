@@ -20,15 +20,22 @@ const GROUPS = [
 	{ dir: "tests", extensions: [".mjs", ".js"] }
 ];
 
+/** H8: recurse so nested sources (lib subdirectories, presets subdirs) are covered too. */
 function listFiles(dir, extensions) {
 	const absolute = join(rootDir, dir);
 	if (!existsSync(absolute)) return [];
-	return readdirSync(absolute, { withFileTypes: true })
-		.filter(function (entry) {
-			return entry.isFile() && extensions.some(function (extension) { return entry.name.endsWith(extension); });
-		})
-		.map(function (entry) { return join(absolute, entry.name); })
-		.sort();
+	const found = [];
+	const walk = function (current) {
+		const entries = readdirSync(current, { withFileTypes: true })
+			.sort(function (left, right) { return left.name < right.name ? -1 : left.name > right.name ? 1 : 0; });
+		for (const entry of entries) {
+			const full = join(current, entry.name);
+			if (entry.isDirectory()) walk(full);
+			else if (entry.isFile() && extensions.some(function (extension) { return entry.name.endsWith(extension); })) found.push(full);
+		}
+	};
+	walk(absolute);
+	return found;
 }
 
 const files = GROUPS.flatMap(function (group) { return listFiles(group.dir, group.extensions); });

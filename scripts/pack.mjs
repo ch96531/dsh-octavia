@@ -79,6 +79,11 @@ function bumpNext(current, level) {
 const { flags, values } = parseArgs(process.argv.slice(2));
 const level = flags.map((flag) => BUMP[flag]).find(Boolean);
 const keep = flags.includes("--keep");
+// H10: a bump flag beside --keep would be silently dropped, shipping the same
+// version while the operator expects a bump; reject the contradiction instead.
+if (keep && flags.some((flag) => BUMP[flag] !== undefined)) {
+	fail("--keep cannot be combined with " + flags.filter((flag) => BUMP[flag] !== undefined).join(", "));
+}
 const dryRun = flags.includes("--dry-run");
 const packaged = values["--version"];
 const packageJson = JSON.parse(readFileSync(packageJsonPath, "utf8"));
