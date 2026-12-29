@@ -328,6 +328,11 @@ test("J-c2: select commit wins over a stale list projection without waiting for 
 	assert.equal(face.store.getSnapshot().state, "on", "committed value is shown before the list catches up");
 	assert.equal(c.composedBySession.get("A"), "octavia");
 	assert.equal(list.getSnapshot().byId.A.projectionValues.agentPreset, "standard", "list projection is still stale");
+	// H4: any unrelated refresh (settings/status/list event) before the projection
+	// catches up must keep the committed value instead of flipping back to "off".
+	c.refresh();
+	assert.equal(face.store.getSnapshot().state, "on", "commit still wins after an unrelated refresh with a stale projection");
+	assert.equal(c.composedBySession.get("A"), "octavia");
 	c.dispose();
 });
 test("J-c5: a missing restore target reports targetMissing with its label", async () => {
@@ -703,8 +708,11 @@ test("FE-C1: the button is described by the current hint through aria-describedb
 	await waitFor(() => faceC.store.getSnapshot().state === "locked" && faceC.store.getSnapshot().running === true);
 	tree = render(faceC);
 	({ button, text } = hintOf(tree));
-	assert.equal(text, "octavia 正在回答…");
-	assert.equal(text, faceC.t("quick.running"));
+	// J5: while answering the accessible name is quick.running; the description
+	// must carry complementary text instead of announcing the same sentence twice.
+	assert.equal(text, faceC.t("quick.hint.running"));
+	assert.equal(text, "正在回答，暂不可切换预设");
+	assert.notEqual(text, faceC.t("quick.running"), "description does not repeat the accessible name");
 	assert.equal(button.props["aria-label"], faceC.t("quick.running"));
 	plugin.env.dispose();
 });
@@ -755,4 +763,107 @@ test("FE-H1: a failing api-session/status subscription is warned and start() kee
 	assert.match(warnings[0], /^\[dsh-octavia\] api-session\/status subscription failed/);
 	assert.equal((remoteHandlers.get("settings/document-updated") ?? []).length, 1, "the earlier subscription remains active");
 	env.dispose();
+});
+
+test("J6: remembered presets are dropped from sessionStorage when the session or roster moves on", async () => {
+	// Node has no sessionStorage; a Map-backed shim lets the controller's storage path run.
+	const backing = new Map();
+	const fakeStorage = {
+		getItem: (key) => (backing.has(key) ? backing.get(key) : null),
+		setItem: (key, value) => { backing.set(key, String(value)); },
+		removeItem: (key) => { backing.delete(key); },
+		key: (index) => [...backing.keys()][index] ?? null,
+		get length() { return backing.size; }
+	};
+	const hadStorage = Object.prototype.hasOwnProperty.call(globalThis, "sessionStorage");
+	const previousStorage = globalThis.sessionStorage;
+	globalThis.sessionStorage = fakeStorage;
+	try {
+		const list = makeList({ A: { id: "A", blank: true, projectionValues: { agentPreset: "standard" } } });
+		const { remote } = makeRemote({
+			async list() { return { ok: true, value: { presets: [octavia, standard] } }; },
+			async select() { return { ok: true, value: "octavia" }; }
+		});
+		const env = makeCtx({ list, remote });
+		const c = new OctaviaQuickController(env.ctx, { listTimeoutMs: 200 });
+		c.start();
+		await waitFor(() => c.rows !== void 0);
+		// rememberPrevious for a session that stays, and one that leaves the roster.
+		c.rememberPrevious("A", "standard");
+		c.rememberPrevious("ghost", "standard");
+		const prefix = "dsh-octavia:previous-preset";
+		assert.equal(backing.get(prefix + "A"), "standard");
+		assert.equal(backing.get(prefix + "ghost"), "standard");
+		// The roster no longer lists ghost -> its stored entry is swept; A survives.
+		c.refresh();
+		assert.equal(backing.has(prefix + "ghost"), false, "ghost entry swept by the roster sweep");
+		assert.equal(backing.get(prefix + "A"), "standard");
+		// A remembered preset that the roster no longer offers is stale: dropped on read.
+		backing.set(prefix + "A", "vanished");
+		const detected = c.detectPreset("A");
+		assert.equal(detected, void 0, "a vanished preset is not restored");
+		assert.equal(backing.has(prefix + "A"), false, "stale entry removed on read");
+		c.dispose();
+	} finally {
+		if (hadStorage) globalThis.sessionStorage = previousStorage;
+		else delete globalThis.sessionStorage;
+	}
+});
+
+test("J4: a busy toggle stays focusable (aria-disabled) instead of using the disabled attribute", async () => {
+	const plugin = setupPlugin({
+		byId: { A: { id: "A", blank: true, projectionValues: { agentPreset: "standard" } } },
+		agentPresets: { async list() { return { ok: true, value: { presets: [octavia, standard] } }; } }
+	});
+	const face = plugin.face("A");
+	await waitFor(() => face.store.getSnapshot().state === "off");
+	let button = findAll(render(face), (node) => node.type === "button")[0];
+	assert.equal(button.props.disabled, false);
+	assert.equal(button.props["aria-disabled"], void 0);
+	face.store.set({ ...face.store.getSnapshot(), busy: true });
+	button = findAll(render(face), (node) => node.type === "button")[0];
+	assert.equal(button.props.disabled, false, "a busy button keeps keyboard focus");
+	assert.equal(button.props["aria-disabled"], true);
+	assert.equal(button.props["aria-busy"], true);
+	// Guarded onClick: a click while busy is a no-op.
+	const before = plugin.list.getSnapshot().byId.A.projectionValues.agentPreset;
+	button.props.onClick();
+	assert.equal(plugin.list.getSnapshot().byId.A.projectionValues.agentPreset, before);
+	// A permanently un-switchable lever (sole preset) still uses the native disabled attribute.
+	const sole = setupPlugin({
+		byId: { A: { id: "A", blank: true, projectionValues: { agentPreset: "octavia" } } },
+		agentPresets: { async list() { return { ok: true, value: { presets: [octavia] } }; } }
+	});
+	const soleFace = sole.face("A");
+	await waitFor(() => soleFace.store.getSnapshot().state === "on");
+	const soleButton = findAll(render(soleFace), (node) => node.type === "button")[0];
+	assert.equal(soleButton.props.disabled, true);
+	assert.equal(soleButton.props["aria-disabled"], true);
+	sole.env.dispose();
+	plugin.env.dispose();
+});
+
+test("J7: a throw in load()'s tail is reported through warn, not an unhandled rejection", async () => {
+	let unhandled = 0;
+	const onUnhandled = (reason) => {
+		unhandled += 1;
+		throw reason;
+	};
+	process.on("unhandledRejection", onUnhandled);
+	const warnings = [];
+	const list = makeList({ A: { id: "A", blank: true, projectionValues: { agentPreset: "standard" } } });
+	const { remote } = makeRemote({
+		async list() { return { ok: true, value: { presets: { not: "an array" } } }; }
+	});
+	const env = makeCtx({ list, remote });
+	env.ctx.logger.warn = (...args) => { warnings.push(args.map(String).join(" ")); };
+	try {
+		const c = new OctaviaQuickController(env.ctx, { listTimeoutMs: 200, retryMaxAttempts: 0 });
+		c.start();
+		await waitFor(() => warnings.some((line) => line.includes("load failed")));
+		assert.equal(unhandled, 0, "no unhandled rejection from the load() tail");
+		c.dispose();
+	} finally {
+		process.off("unhandledRejection", onUnhandled);
+	}
 });
