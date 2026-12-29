@@ -1,97 +1,80 @@
 // SPDX-License-Identifier: LicenseRef-MITNC-1.0
 /**
- * DSH 0.4.0-rc.1 cleanup guards: the preset must not carry rows or config
- * keys the host removed, the tool catalog must not keep retired tool
- * summaries, the host half must not keep the retired-orchestration shim,
- * and the client inject key must use the colon form for the associated
- * remote service.
+ * DSH 0.4.0-rc.1 cleanup guards (J10: behaviour-level assertions). The preset
+ * composition is parsed with the repo's own YAML-subset parser and asserted
+ * as data, not matched as source text; the client module is loaded through
+ * the same __ModuleLoader__ shim the browser uses so `inject` is read from
+ * the real export. The only source-text check left is the host half, which
+ * cannot be imported in the zero-dependency test job (it needs schemastery).
  */
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readYaml } from '../lib/yaml-subset.js'
 import { CURATED_TOOL_SUMMARIES } from '../presets/octavia/tool-catalog.mjs'
 
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)))
-const yml = readFileSync(resolve(root, 'presets/octavia/agent.cordis.yml'), 'utf8')
+const rows = readYaml(readFileSync(resolve(root, 'presets/octavia/agent.cordis.yml'), 'utf8'))
+assert.ok(Array.isArray(rows), 'agent.cordis.yml parses to a list of rows')
 
-/** Strip YAML comments (full-line and trailing) while skipping quoted text. */
-function stripComment(line) {
-  let quote = ''
-  for (let index = 0; index < line.length; index += 1) {
-    const char = line[index]
-    if (quote !== '') {
-      if (char === quote) quote = ''
-      continue
-    }
-    if (char === "'" || char === '"') { quote = char; continue }
-    if (char === '#') return line.slice(0, index)
+/** Flatten top-level rows and group children into one list. */
+function flatten(list, out = []) {
+  for (const row of list) {
+    out.push(row)
+    if (row?.group === true && Array.isArray(row.config)) flatten(row.config, out)
   }
-  return line
+  return out
 }
-const ymlLines = yml.split('\n').map(stripComment)
-// Comment lines describe past regressions; only composed keys and rows are checked.
-const ymlCode = ymlLines.join('\n')
-
-/** The lines of one `- id: <id>` row, ending at the next row at the same or a shallower indent. */
-function rowOf(lines, id) {
-  const pattern = new RegExp('^\\s*- id:\\s*' + id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*$')
-  const start = lines.findIndex(line => pattern.test(line))
-  if (start < 0) return ''
-  const indent = lines[start].match(/^\s*/)[0].length
-  let end = lines.length
-  for (let index = start + 1; index < lines.length; index += 1) {
-    const match = /^(\s*)- id:/.exec(lines[index])
-    if (match !== null && match[1].length <= indent) { end = index; break }
-  }
-  return lines.slice(start, end).join('\n')
+const allRows = flatten(rows)
+const rowById = (id) => allRows.find((row) => row?.id === id)
+const configOf = (id) => {
+  const row = rowById(id)
+  assert.ok(row !== undefined, 'row ' + id + ' exists')
+  return row.config
 }
-const row = id => rowOf(ymlLines, id)
-
-function pagedPatternsOf(id) {
-  const match = /^\s*pagedToolPatterns:\s*\[([^\]]*)\]\s*$/m.exec(row(id))
-  assert.notEqual(match, null, id + ' pagedToolPatterns')
-  return match[1].split(',').map(entry => entry.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean)
-}
-
-function idleStepsOf(id) {
-  const match = /^\s*idleReclaimSteps:\s*(\d+)\s*$/m.exec(row(id))
-  assert.notEqual(match, null, id + ' idleReclaimSteps')
-  return Number(match[1])
-}
-
-const client = readFileSync(resolve(root, 'lib/client.js'), 'utf8')
-const host = readFileSync(resolve(root, 'lib/index.js'), 'utf8')
 
 test('preset composition carries no rows from the retired workflow/Ralph engine', () => {
-  for (const retired of ['dsh-workflow-ptc', 'dsh-tool-workflow', 'dsh-tool-ralph']) {
-    assert.equal(ymlCode.includes(retired), false, retired)
+  const retiredNames = /dsh-workflow|dsh-tool-workflow|dsh-tool-ralph|workflowEngine|\bralph\b/i
+  for (const row of allRows) {
+    assert.equal(retiredNames.test(String(row.id ?? '')), false, 'retired id: ' + row.id)
+    assert.equal(retiredNames.test(String(row.name ?? '')), false, 'retired name: ' + row.name)
   }
-  assert.equal(/^\s*workflowEngine\s*:/m.test(ymlCode), false)
+  for (const row of rows) {
+    const config = row.config
+    if (config !== null && typeof config === 'object' && !Array.isArray(config)) {
+      assert.equal('workflowEngine' in config, false, 'workflowEngine config on ' + row.id)
+    }
+  }
 })
 
-test('preset composition carries no config keys absent from the DSH 0.4.0 subagent schema', () => {
-  for (const key of ['backgroundMode', 'enableRunInBackground']) {
-    assert.equal(new RegExp('^\\s*' + key + '\\s*:', 'm').test(ymlCode), false, key)
+test('preset composition carries no subagent config keys absent from the DSH 0.4.0 schema', () => {
+  for (const id of ['tool-subagent', 'tool-subagent-fork']) {
+    const config = configOf(id)
+    for (const key of ['backgroundMode', 'enableRunInBackground']) {
+      assert.equal(key in config, false, id + ' must not carry ' + key)
+    }
   }
 })
-
-const rowNames = new Set(ymlCode.split('\n')
-  .map(line => /^\s*name:\s*['"]?(.+?)['"]?\s*$/.exec(line))
-  .filter(match => match !== null)
-  .map(match => match[1]))
 
 test('preset composition keeps the rows the octavia preset relies on', () => {
-  for (const row of ['@deepseek-ai/dsh-tool-subagent', '@deepseek-ai/dsh-tool-registry-ptc', '@deepseek-ai/dsh-plan-mode', '@deepseek-ai/dsh-compaction-basic', './dispatch-guard.mjs']) {
-    assert.ok(rowNames.has(row), row)
+  const expected = {
+    'tool-subagent': '@deepseek-ai/dsh-tool-subagent',
+    'tool-registry-ptc': '@deepseek-ai/dsh-tool-registry-ptc',
+    'plan-mode': '@deepseek-ai/dsh-plan-mode',
+    'compaction-basic': '@deepseek-ai/dsh-compaction-basic',
+    'dispatch-guard': './dispatch-guard.mjs',
+  }
+  for (const [id, name] of Object.entries(expected)) {
+    assert.equal(rowById(id)?.name, name, id + ' row name')
   }
 })
 
 test('the PTC registry row pins the program budget to explicit fixed numbers', () => {
-  const registry = row('tool-registry-ptc')
-  assert.match(registry, /^\s*maxSubCallsPerMinute:\s*1024\s*$/m)
-  assert.match(registry, /^\s*maxParallelSubCalls:\s*10\s*$/m)
+  const config = configOf('tool-registry-ptc')
+  assert.equal(config.maxSubCallsPerMinute, 1024)
+  assert.equal(config.maxParallelSubCalls, 10)
 })
 
 test('preset composition mounts the generic progress and time rows and the DSH-standard pruner thresholds', () => {
@@ -99,56 +82,71 @@ test('preset composition mounts the generic progress and time rows and the DSH-s
     ['progress-updates', '@deepseek-ai/dsh-progress-updates'],
     ['time-context', '@deepseek-ai/dsh-time-context'],
   ]) {
-    const block = row(id)
-    assert.match(block, new RegExp("^\\s*name:\\s*'" + name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "'\\s*$", 'm'), id)
-    assert.equal(/^\s*disabled:\s*true\s*$/m.test(block), false, id + ' is not disabled')
+    const row = rowById(id)
+    assert.equal(row?.name, name, id + ' name')
+    assert.notEqual(row.disabled, true, id + ' is not disabled')
   }
-  const pruner = row('tool-result-pruner')
-  assert.match(pruner, /^\s*thresholdChars:\s*8192\s*$/m)
-  assert.match(pruner, /^\s*headChars:\s*4096\s*$/m)
-  assert.match(pruner, /^\s*tailChars:\s*1024\s*$/m)
+  const pruner = configOf('tool-result-pruner')
+  assert.equal(pruner.thresholdChars, 8192)
+  assert.equal(pruner.headChars, 4096)
+  assert.equal(pruner.tailChars, 1024)
 })
 
 test('the paged tool rows agree on pagedToolPatterns and idleReclaimSteps', () => {
   const ids = ['tool-catalog', 'working-context', 'tool-activate']
-  const patterns = ids.map(pagedPatternsOf)
+  const patterns = ids.map((id) => configOf(id).pagedToolPatterns)
   assert.deepEqual(patterns[1], patterns[0], 'working-context patterns match tool-catalog')
   assert.deepEqual(patterns[2], patterns[0], 'tool-activate patterns match tool-catalog')
   assert.deepEqual(patterns[0], ['mcp__*', 'browser_*', 'task_board_*', 'team_*', 'squad*', 'ui_*', 'ssh_*'])
-  assert.deepEqual(ids.map(idleStepsOf), [0, 0, 0])
+  assert.deepEqual(ids.map((id) => configOf(id).idleReclaimSteps), [0, 0, 0])
 })
 
-test('row-scoped value assertions reject inline-comment decoys and later rows', () => {
+test('parsed YAML ignores inline-comment decoys and later rows', () => {
   const decoy = [
     '- id: tool-result-pruner',
     '  config:',
     '    thresholdChars: 4096 # was thresholdChars: 8192',
     '    headChars: 2048 # was headChars: 4096',
     '- id: later-row',
+    '  config:',
     '    thresholdChars: 8192',
-  ].map(stripComment)
-  const pruner = rowOf(decoy, 'tool-result-pruner')
-  assert.equal(/^\s*thresholdChars:\s*8192\s*$/m.test(pruner), false)
-  assert.equal(/^\s*headChars:\s*4096\s*$/m.test(pruner), false)
-  assert.equal(/^\s*thresholdChars:\s*4096\s*$/m.test(pruner), true)
+  ].join('\n')
+  const parsed = readYaml(decoy)
+  assert.equal(parsed[0].config.thresholdChars, 4096)
+  assert.equal(parsed[0].config.headChars, 2048)
+  assert.equal(parsed[1].config.thresholdChars, 8192, 'the later row is a separate row')
 })
 
 test('preset composition bundles the frontend-evidence skill row with its skill file', () => {
-  assert.ok(rowNames.has('./frontend-evidence-skill.mjs'), './frontend-evidence-skill.mjs')
+  assert.equal(rowById('frontend-evidence-skill')?.name, './frontend-evidence-skill.mjs')
   const skill = readFileSync(resolve(root, 'presets/octavia/skills/frontend-evidence/SKILL.md'), 'utf8')
   assert.ok(skill.startsWith('---\nname: frontend-evidence\n'), 'skill frontmatter names the skill')
 })
 
 test('client inject uses the colon form of the associated remote service key', () => {
-  assert.ok(/[\'"]remote:agentPresets[\'"]/.test(client))
-  assert.equal(/[\'"]remote\.agentPresets[\'"]/.test(client), false)
+  let definition
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window')
+  const previousWindow = globalThis.window
+  globalThis.window = { __ModuleLoader__: { load(def) { definition = def } } }
+  try {
+    new Function(readFileSync(resolve(root, 'lib/client.js'), 'utf8'))()
+  } finally {
+    if (hadWindow) globalThis.window = previousWindow
+    else delete globalThis.window
+  }
+  assert.ok(definition !== undefined, 'lib/client.js registers with __ModuleLoader__')
+  const mod = definition.factory(() => ({}))
+  assert.ok(Array.isArray(mod.inject), 'client exports an inject list')
+  assert.ok(mod.inject.includes('remote:agentPresets'), 'inject carries remote:agentPresets')
+  assert.equal(mod.inject.includes('remote.agentPresets'), false, 'inject uses the colon key only')
 })
 
 test('the tool catalog drops the retired ralph summary', () => {
   assert.equal(CURATED_TOOL_SUMMARIES.has('ralph'), false)
 })
 
-test('the preset declaration no longer shims retired orchestration packages', () => {
+test('the preset declaration no longer shims retired orchestration packages (host half, source-level: needs schemastery to import)', () => {
+  const host = readFileSync(resolve(root, 'lib/index.js'), 'utf8')
   for (const symbol of ['omitUnavailablePresetRows', 'OPTIONAL_ORCHESTRATION_PACKAGES', 'hostPackageAvailable', 'createRequire']) {
     assert.equal(host.includes(symbol), false, symbol)
   }
