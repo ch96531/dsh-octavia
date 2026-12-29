@@ -12,10 +12,11 @@ Section 2 of LICENSE (Anthropic, PBC and its Affiliates).
 Third-party material keeps its original license and copyright notice. The
 MITNC-1.0 terms apply only to this package's own original contributions
 (the octavia preset metadata in presets/octavia/preset.yml, the client-side
-toggle, the locale strings, the package build tooling, the bundled
+toggle, the locale strings, the package build tooling, and the bundled
 frontend-evidence skill in presets/octavia/frontend-evidence-skill.mjs and
-presets/octavia/skills/frontend-evidence/SKILL.md, and the octavia-written
-host declaration parts of lib/index.js). The dispatcher rules
+presets/octavia/skills/frontend-evidence/SKILL.md). lib/index.js as a whole
+(including its octavia-written edits and the mount-once helper) is a
+derivative of dsh-liangshen and remains under Apache-2.0. The dispatcher rules
 (presets/octavia/dispatcher-rules.mjs) and the adapted mechanism files are
 derivative works of the Apache-2.0 components listed below: the file as a
 whole, including its octavia-authored additions, remains under Apache-2.0
@@ -38,11 +39,15 @@ Third-party components included or adapted in this package:
   presets/octavia/dispatcher-rules.mjs (Chinese adaptation of the liangshen
   dispatcher block),
   icon.svg (unmodified), cordis.patch.yml (row id/name changed for octavia),
-  the preset declaration host half of lib/index.js, and lib/yaml-subset.js
+  lib/index.js (the whole file: preset declaration host half, composition
+  helpers and the octavia-written mount-once helper), and lib/yaml-subset.js
   (the YAML-subset composition parser split out of lib/index.js). These files
   remain under Apache-2.0; the full Apache-2.0 text ships with this package as
   LICENSES/Apache-2.0.txt (also available at
   http://www.apache.org/licenses/LICENSE-2.0).
+  agent.cordis.yml is distributed under Apache-2.0 as a derivative of the
+  dsh-liangshen composition it is re-based from; its DeepSeek built-in preset
+  origin (MIT) is attributed in the bullet below.
 
 - DeepSeek Harness preset compositions (MIT, Copyright DeepSeek): the built-in
   Minimal, Standard and PTC presets that presets/octavia/agent.cordis.yml

@@ -1,4 +1,4 @@
-agent.cordis.yml 改编自 DeepSeek Harness 内置 Minimal、Standard 与 PTC preset（MIT）。
+agent.cordis.yml 是 dsh-liangshen 的 presets/liangshen 组合（Apache-2.0）的改编，并源自 DeepSeek Harness 内置 Minimal、Standard 与 PTC preset（MIT）；按 Apache-2.0 分发，DeepSeek 的 MIT 来源在此归属。
 其 shell 段不提供自研 shell 实现：按 process.platform 在 POSIX 与 win32 下分别挂载上游的
 一次性（one-shot）工具 @deepseek-ai/dsh-tool-bash 与 @deepseek-ai/dsh-tool-pwsh
 （win32 用 pwsh）；本 preset 只挂这两个一次性工具，不挂持久 shell 或终端复用组，
@@ -10,12 +10,14 @@ agent-instructions 引用提示沿用 https://github.com/xiaobright/dsh-anchored
 
 本包自身原创部分（presets/octavia/preset.yml 元数据、locale 字符串、客户端切换按钮、
 打包脚本、随包 frontend-evidence skill（presets/octavia/frontend-evidence-skill.mjs 与
-presets/octavia/skills/frontend-evidence/SKILL.md）、为 octavia 编写的宿主声明部分）以 MIT + NO CLAUDE License (MITNC-1.0)
+presets/octavia/skills/frontend-evidence/SKILL.md））以 MIT + NO CLAUDE License (MITNC-1.0)
 发布，SPDX-License-Identifier: LicenseRef-MITNC-1.0，全文见仓库根目录 LICENSE。
+lib/index.js 整文件（含为 octavia 编写的宿主声明与 mount-once 辅助）是 dsh-liangshen
+的实现改编，按 Apache-2.0 分发，不属于 MITNC-1.0。
 MITNC-1.0 是源码可得协议，不是 OSI 认可的开源协议：它对 LICENSE 第 2 节定义的
 被排除方（Anthropic, PBC 及其关联方）保留全部权利。
-dispatcher-rules.mjs 与改编自 dsh-liangshen 的机制实现文件（如 minimal-prompt.mjs、
-tool-catalog.mjs 等）是 dsh-liangshen 所带 Apache-2.0 实现/块的中文改编或沿用，
+agent.cordis.yml、dispatcher-rules.mjs 与改编自 dsh-liangshen 的机制实现文件（如 minimal-prompt.mjs、
+tool-catalog.mjs、lib/index.js、lib/yaml-subset.js 等）是 dsh-liangshen 所带 Apache-2.0 实现/块的中文改编或沿用，
 按 Apache-2.0 处理，不属于 MITNC-1.0，也不随本包重新授权。
 上列第三方组件各自保留原许可（Apache-2.0 / MIT）。
 Apache-2.0 全文随包提供于仓库根目录 LICENSES/Apache-2.0.txt；MIT 许可全文与
