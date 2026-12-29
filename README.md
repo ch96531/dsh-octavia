@@ -108,6 +108,14 @@ CI：`.github/workflows/ci.yml` 在 push / pull_request 上跑 `ubuntu-latest` +
 - `scripts/check-dispatcher-rules.mjs` —— 规则锚点自检：R0–R9 每节内锚点 + Windows 附则标记，缺任一锚点即 exit 1 并指名。
 - `scripts/check-syntax.mjs` —— 对 `lib/*.js`、`presets/octavia/*.mjs`、`scripts/*.mjs`、`tests/*.mjs`、`tests/*.js` 逐个跑 `node --check` 并报告检查数量。
 
+## 0.4.2 变更摘要（相对 0.4.1）
+
+- 注入提示词精简（行为规则不缺失；锚点、硬数字与测试断言全部保持）：`dispatcher-rules.mjs` 规则全文 9,832 → 9,406 字符（含附则；`DISPATCHER_RULES` 9,565 → 9,138）。R-G 编号收拢为连续的 G1–G9（提问预算 G6、假设退出 G7、提问入口与降级 G8、fact-check 派发 G9），R-W 的引用同步为 G2、G9 引用 G3，`scripts/check-dispatcher-rules.mjs` 的 `RG_MARKERS` 同步；「Tier」改「档位」，措辞收紧。
+- `agent.cordis.yml`：persona 前缀 366 → 353 字符；plan-mode `section` 2,215 → 1,646 字符，规则全部保留。
+- 随包 `frontend-evidence` skill：`SKILL.md` 正文 2,810 → 2,391 字符（-14.9%；总 3,016 → 2,597），三条红线、A–F 六个 playbook 与输出清单保留。
+- 工具描述与目录文案（`fact_register`、`tool_activate`、`CURATED_TOOL_SUMMARIES`、`renderCatalogText` 散文）：模型可见文本 9,570 → 8,058 字符（-15.8%），参数名、限值、调用契约与测试断言字符串不变。
+- 模型可见提示词资产合计约 24,793 → 21,854 字符（-11.9%）；`npm test` 161/161、`check:rules`、`--self-test`、`check:syntax`（33 files）、`pack:dry-run`（28 sources）全绿。
+
 ## 0.4.1 变更摘要（相对 0.4.0）
 
 - 预设组成：`agent.cordis.yml` 挂载 `progress-updates` 与 `time-context` 两行；`tool-result-pruner` 阈值改为 8192/4096/1024；`tool-registry-ptc` 预算 pin 为 `maxSubCallsPerMinute: 1024`、`maxParallelSubCalls: 10`（与当前宿主默认一致）；`minimal-prompt.mjs` 保留 `behavior:progress-updates` 节。

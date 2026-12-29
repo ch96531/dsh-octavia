@@ -103,25 +103,25 @@ export function apply(ctx) {
     // This log-only tool stays callable inside remote SSH execution hosts.
     host: 'independent',
     description: [
-      'Pin one key fact into this session\'s working context (projected beside the newest message every step). Use for facts a long session must not lose: a hard user constraint, a confirmed architecture decision, a path that already failed.',
-      `One short line (<= ${MAX_FACT_CHARS} chars); optional tag (<= ${MAX_TAG_CHARS} chars); at most ${MAX_FACTS} pinned, oldest dropped. Same text again = no-op; pass the revoke field with a fact tag (or its exact text) to unpin everything under it.`,
-      'Pin sparingly: the register rides the guaranteed-attention window; flooding it dilutes the rest.',
-      'A pin is an anchor, not current state: it is republished verbatim, so a stale fact reads as fresh. If its subject moved, re-read before planning on it; once settled, revoke it.',
+      'Pin a key fact into the working context (projected beside the newest message every step) for what a long session must not lose: a hard user constraint, a confirmed architecture decision, a path that already failed.',
+      `One line (<= ${MAX_FACT_CHARS} chars), optional tag (<= ${MAX_TAG_CHARS} chars); at most ${MAX_FACTS} pinned, oldest dropped. Same text again = no-op; revoke (tag or exact text) unpins matches.`,
+      'Pin sparingly: flooding the guaranteed-attention window dilutes the rest.',
+      'A pin is an anchor, not current state: republished verbatim, a stale fact reads as fresh. Re-read before planning if its subject moved; revoke once settled.',
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
         fact: {
           type: 'string',
-          description: `The single-line fact to pin (<= ${MAX_FACT_CHARS} chars, e.g. "User requires TypeScript strict mode, no any"); whitespace collapses to single spaces. Omit when revoking.`,
+          description: `Single-line fact to pin (<= ${MAX_FACT_CHARS} chars); whitespace collapses to spaces; omit when revoking.`,
         },
         tag: {
           type: 'string',
-          description: `Optional short topic tag (<= ${MAX_TAG_CHARS} chars, e.g. "constraints", "auth-decision"); whitespace collapses and square brackets are stripped. Use it to revoke later.`,
+          description: `Optional topic tag (<= ${MAX_TAG_CHARS} chars, e.g. "constraints"); whitespace collapses, square brackets stripped; use it to revoke later.`,
         },
         revoke: {
           type: 'string',
-          description: 'Unpin every fact under this tag (or matching exact text); whitespace collapses before matching. When set, fact is ignored.',
+          description: 'Unpin every fact under this tag (or matching exact text); whitespace collapses first; when set, fact is ignored.',
         },
       },
       additionalProperties: false,

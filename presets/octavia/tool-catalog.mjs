@@ -162,39 +162,39 @@ function validateRetiredAnchorTools(value) {
  */
 
 export const CURATED_TOOL_SUMMARIES = new Map([
-  ['bash', 'Run a command in a fresh bash shell (`command`, optional `timeoutMs`, `workdir`, `run_in_background`).'],
-  ['pwsh', 'Run a command in a fresh PowerShell process (`command`, optional `timeoutMs`, `workdir`, `run_in_background`); native Windows paths and `$env:NAME` variables.'],
-  ['read', 'Read one UTF-8 text file as line-numbered content (`file_path`, optional `offset` and `limit`).'],
-  ['read_image', 'Read a PNG/JPEG/WebP/GIF image file and return the image itself (`file_path`); large images are downscaled automatically.'],
-  ['write', 'Create or fully replace one UTF-8 text file (`file_path`, `content`).'],
-  ['edit', 'Replace literal text in one existing file (`file_path`, `old_string`, `new_string`, optional `replace_all`).'],
-  ['apply_patch', 'Apply a structured multi-file patch in one call (`input`, using `*** Begin Patch` / `*** Add File:` / `*** Update File:` / `*** Delete File:` / `*** End Patch`).'],
-  ['str_replace_editor', 'View, create, and edit files (`command`, `path`, `file_text`, `old_str` / `new_str`, `insert_line`, `view_range`); local-only, in remote execution hosts use read/write/edit/apply_patch.'],
-  ['glob', 'Find files whose paths match a glob pattern (`pattern`, optional `path`); up to 100 paths in modification-time order.'],
-  ['grep', 'Search file contents with a ripgrep expression (`pattern`, optional `path`, optional `include`); matching lines with line numbers.'],
-  ['job_output', 'Read a background job: output since the previous read, or the finished result (`job_id`, optional `wait`, `timeout_ms`).'],
-  ['job_list', 'List the background jobs started by this session with their ids, kinds, and statuses.'],
-  ['job_kill', 'Request cancellation of a running background job (`job_id`, optional `reason`).'],
-  ['todo_write', 'Record and update the plan as one todo per concrete step (`todos`: content and status); skip it for trivial single-step work.'],
-  ['create_goal', 'Create a persisted goal that keeps this session working across automatic continuation rounds (`objective`, optional `max_goal_rounds`).'],
-  ['get_goal', 'Read the current session goal, including the id and revision that update_goal requires.'],
-  ['update_goal', 'Change one goal: edit, pause, resume, complete or blocked (`goal_id`, `revision`, `action`, plus `objective`, `max_goal_rounds`, `blocked_reason`).'],
-  ['exit_plan_mode', 'Present the completed plan for user review (`plan`, markdown starting with a title); approval is the only way out of plan mode.'],
-  ['subagent', 'Delegate a self-contained task to a subagent that works in its own context and returns its result, not its steps (`description`, `prompt`, optional `provider` / `model` / `reasoning_effort`).'],
-  ['subagent_fork', 'Delegate a task to a subagent seeded with this conversation (`description`, `prompt`); it inherits the parent route, so route fields are not accepted.'],
-  ['list_subagent_models', 'Discover the subagent routes this session authorizes (`provider`, optional `model`); the returned ids feed the delegation tools.'],
-  ['send_message', 'Send a message to an agent in the subagent tree (`agent`, `message`); a working agent receives it at its next step, an idle one starts a new turn.'],
-  ['list_agents', 'List the entire subagent tree, the caller included, as rows of name, status and description; it takes no arguments.'],
-  ['wait_agent', 'Wait for input at the next step: agent messages, completion notifications and user steering (`timeout_ms`, 10000 to 3600000, default 30000).'],
-  ['interrupt_agent', 'Ask a subagent to stop its current work (`agent`); the call returns without waiting for it to settle.'],
-  ['ask_user_question', 'Ask the user a concise question and wait for the answer (`questions`: id, question, optional header, options, and custom input).'],
-  ['web_search', 'Search the web for current information (`queries`, up to 10 per call by default); returns a merged summary and its source URLs.'],
-  ['skill', 'Load the full instructions of one session skill (`name`); call it before acting on a task that names or matches a skill.'],
-  ['tool_activate', 'Load one paged tool namespace into the session\'s tool surface and generated SDK (`namespace`, exactly as the catalog names it); its tools become callable on the next request.'],
-  ['fact_register', 'Pin one key fact into the working context (`fact`, optional `tag`), or unpin with `revoke`; at most twelve short facts stay pinned.'],
-  ['list_mcp_resources', 'List the resources an MCP server exposes (`server`, optional `cursor`).'],
-  ['list_mcp_resource_templates', 'List the parameterized resource URI templates of one MCP server (`server`, optional `cursor`).'],
-  ['read_mcp_resource', 'Read one MCP resource by URI from the named server (`server`, `uri`).'],
+  ['bash', 'Fresh bash shell: run a command (`command`, `timeoutMs?`, `workdir?`, `run_in_background?`).'],
+  ['pwsh', 'Fresh PowerShell process: run a command (`command`, `timeoutMs?`, `workdir?`, `run_in_background?`); native Windows paths, `$env:NAME`.'],
+  ['read', 'Read a UTF-8 file, line-numbered (`file_path`, `offset?`, `limit?`).'],
+  ['read_image', 'Read a PNG/JPEG/WebP/GIF image itself (`file_path`); large ones downscaled.'],
+  ['write', 'Create or fully replace a UTF-8 file (`file_path`, `content`).'],
+  ['edit', 'Replace literal text in an existing file (`file_path`, `old_string`, `new_string`, `replace_all?`).'],
+  ['apply_patch', 'Apply a multi-file patch in one call (`input`: `*** Begin Patch` / `*** Add File:` / `*** Update File:` / `*** Delete File:` / `*** End Patch`).'],
+  ['str_replace_editor', 'View, create, edit files (`command`, `path`, `file_text`, `old_str`/`new_str`, `insert_line`, `view_range`); local-only; remote: read/write/edit/apply_patch.'],
+  ['glob', 'Find files by glob (`pattern`, `path?`); up to 100 paths, modification-time order.'],
+  ['grep', 'Search file contents with a ripgrep regex (`pattern`, `path?`, `include?`); matching lines with line numbers.'],
+  ['job_output', 'Read a background job: output since last read or its final result (`job_id`, `wait?`, `timeout_ms?`).'],
+  ['job_list', 'List this session\'s background jobs (id, kind, status).'],
+  ['job_kill', 'Cancel a running background job (`job_id`, `reason?`).'],
+  ['todo_write', 'Track the plan as one todo per concrete step (`todos`: content and status); skip trivial single-step work.'],
+  ['create_goal', 'Create a persisted goal working across automatic continuation rounds (`objective`, `max_goal_rounds?`).'],
+  ['get_goal', 'Read the current session goal (id and revision, as `update_goal` requires).'],
+  ['update_goal', 'Change a goal: edit, pause, resume, complete or blocked (`goal_id`, `revision`, `action`, `objective?`, `max_goal_rounds?`, `blocked_reason?`).'],
+  ['exit_plan_mode', 'Present the completed plan for review (`plan`, markdown starting with a title); only approval exits plan mode.'],
+  ['subagent', 'Delegate a self-contained task to a subagent with its own context; returns its result, not its steps (`description`, `prompt`, `provider?`/`model?`/`reasoning_effort?`).'],
+  ['subagent_fork', 'Delegate a task to a subagent seeded with this conversation (`description`, `prompt`); inherits the parent route and rejects route fields.'],
+  ['list_subagent_models', 'List the subagent routes this session authorizes (`provider`, `model?`); ids feed delegation tools.'],
+  ['send_message', 'Message an agent in the subagent tree (`agent`, `message`); working agents get it next step, idle ones start a turn.'],
+  ['list_agents', 'List the subagent tree, caller included (name, status, description); no arguments.'],
+  ['wait_agent', 'Wait for next-step input: agent messages, completions, user steering (`timeout_ms`, 10000-3600000, default 30000).'],
+  ['interrupt_agent', 'Ask a subagent to stop (`agent`); returns without waiting for it to settle.'],
+  ['ask_user_question', 'Ask the user a concise question and wait (`questions`: id, question, header?, options, custom input).'],
+  ['web_search', 'Search the web for current info (`queries`, up to 10 per call by default); merged summary and source URLs.'],
+  ['skill', 'Load a session skill\'s full instructions (`name`); call before acting on tasks that name or match it.'],
+  ['tool_activate', 'Load a paged tool namespace into the tool surface and generated SDK (`namespace`, exactly as the catalog names it); tools callable on the next request.'],
+  ['fact_register', 'Pin a key fact into the working context (`fact`, `tag?`), or unpin with `revoke`; at most twelve short facts stay pinned.'],
+  ['list_mcp_resources', 'List an MCP server\'s resources (`server`, `cursor?`).'],
+  ['list_mcp_resource_templates', 'List a server\'s parameterized resource URI templates (`server`, `cursor?`).'],
+  ['read_mcp_resource', 'Read one MCP resource by URI (`server`, `uri`).'],
 ])
 
 export function catalogDescription(value, maxLength) {
@@ -276,8 +276,8 @@ export function catalogEntries(schemas, maxLength, options) {
 }
 
 const PTC_PROGRAM_LINES = [
-  '`run_code` is the only tool that can be called directly. Follow its SDK for syntax. Call listed tools with `await tools.<name>({ ... })` and show selected results with `inspect(...)`.',
-  'Root programs run serially. Batch independent reads in one program with `Promise.all`. Use `Promise.allSettled` when partial results matter. Check rejected calls and retry only the missing work.',
+  '`run_code` is the only tool that can be called directly; its SDK gives the syntax. Call listed tools with `await tools.<name>({ ... })`; show results with `inspect(...)`.',
+  'Root programs run serially. Batch independent reads in one program with `Promise.all` (`Promise.allSettled` when partial results matter). Check rejected calls; retry only missing work.',
 ]
 
 /** Native lists wire tools; PTC lists SDK-reachable tools plus the program contract. */
@@ -291,7 +291,7 @@ export function renderCatalogText(entries, presentation = 'native', inactive = [
   }
   const lineOf = entry => `- \`${entry.name}${entry.signature}\`: ${entry.description}`
   const available = entries.length === 0
-    ? ['No tools are currently available in this session.']
+    ? ['No tools currently available.']
     : [
         '<available_tools>',
         ...resident.map(lineOf),
@@ -302,28 +302,28 @@ export function renderCatalogText(entries, presentation = 'native', inactive = [
         '</available_tools>',
       ]
   const footer = inactive.length === 0
-    ? 'This is the complete current list and replaces any earlier available-tools list in this session.'
-    : 'This is the current tool list and replaces any earlier available-tools list in this session.'
+    ? 'This is the complete current list; replaces any earlier list in this session.'
+    : 'This is the current tool list; replaces any earlier list in this session.'
   // State paged reachability explicitly because native and PTC expose different surfaces.
   const inactiveReachability = presentation === 'ptc'
-    ? 'The page covers the whole surface here, not the wire alone: these namespaces are unreachable from inside a program too until they are activated.'
-    : 'This presentation carries no program transport, so the wire is the only surface these namespaces can be reached through.'
+    ? 'Paging covers the whole surface, not the wire alone: these namespaces are unreachable from programs until activated.'
+    : 'No program transport: these namespaces are reachable only through the wire.'
   const activate = presentation === 'ptc' ? 'await tools.tool_activate' : 'tool_activate'
   const inactiveBlock = inactive.length === 0 ? [] : [
     '',
-    'These tool namespaces are registered but currently paged out of the active tool surface:',
+    'These namespaces are registered but paged out of the active surface:',
     inactiveReachability,
-    'Activate only the namespaces you need. Their tools become available on the next request.',
+    'Activate only what you need; tools arrive on the next request.',
     '<inactive_namespaces>',
     ...inactive.map(ns => `- \`${ns.namespace}\` (${ns.count} tool${ns.count === 1 ? '' : 's'}${ns.sample === '' ? '' : `, e.g. \`${ns.sample}\``}): ${ns.description} Call \`${activate}({ namespace: ${JSON.stringify(ns.namespace)} })\` to activate it.`),
     '</inactive_namespaces>',
   ]
   const presentationLines = presentation === 'ptc'
     ? ['', ...PTC_PROGRAM_LINES]
-    : ['', 'Call the listed tools directly. Submit independent read-only calls together in the same turn. Check each result before dependent work.']
+    : ['', 'Call the listed tools directly. Batch independent read-only calls per turn; check results before dependent work.']
   return [
     '<system-reminder>',
-    'The following tools are available in this session:',
+    'Tools available in this session:',
     '',
     ...available,
     '',

@@ -45,7 +45,7 @@ export const HARD_CONSTRAINTS = [
 ]
 
 const R7_MARKERS = ['[事实登记簿]', 'fact_register', '[每回合开始前]', '[删句测试]']
-const RG_MARKERS = ['- G7 提问预算：每轮最多 4 问、最多 3 轮', '- G8 假设退出', '- G12 提问入口与降级', '- G14 fact-check 派发']
+const RG_MARKERS = ['- G6 提问预算：每轮最多 4 问、最多 3 轮', '- G7 假设退出', '- G8 提问入口与降级', '- G9 fact-check 派发']
 const RT_MARKERS = ['- [独立验证]', '限 diff 范围', '写死维度清单', '安全 > 正确性', '风险等级 P0–P3：位置 file:line：问题：业务后果：建议', '无问题的维度写「通过」', '不确定的标「存疑」', '无实质问题写「无实质问题」']
 const R5_MARKERS = ['[紧凑增量 brief]', '[Where/Done/Verification]', '[范围锁]', '五段式：What / Where / Constraints / Done / Verification', '[前端 brief]', '[事实锚定]', '[UNVERIFIED]', '待验证清单']
 const R6_MARKERS = ['[逐条初验]', '[汇总终验]', '[完成前验证门]', '[先红后绿]', '[性能数字]', '改动文件及原因', '运行命令 + 退出码', '通过失败项', '未验证项 + 原因', '新依赖新配置新接口', '剩余风险与下一步', '[Critic ≠ Verifier]', '[结论附证]', '[结算诊断]', '[干净的 hand_back 不算失败]', '[UI 视觉证据门]', '视觉未验证', '环境红', 'field 优先于 lab', '[四层证据]']

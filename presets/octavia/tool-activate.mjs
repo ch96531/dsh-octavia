@@ -124,17 +124,17 @@ export function apply(ctx, config) {
     // This log-only meta-tool stays callable inside remote SSH execution hosts.
     host: 'independent',
     description: [
-      `Load one paged tool namespace back into the session's tool surface and the generated SDK. The session catalog summarizes the paged namespaces; activating one makes its tools callable from the next request on. Under PTC, call them inside a program with await tools.<name>({ ... }); in native mode, call them directly.`,
-      `At most ${maxActiveNamespaces} namespaces stay active; going over evicts the least recently used back to the catalog summary.`,
-      ...(idleReclaimSteps > 0 ? [`Idle namespaces (no successful call for ${idleReclaimSteps} steps) are reclaimed at the next activation or compaction, never mid-turn; a reclaimed namespace returns to the catalog summary and can be activated again.`] : []),
-      'Target must be a paged, currently inactive namespace exactly as the catalog names it.',
+      `Load one paged tool namespace into the session's tool surface and generated SDK. The catalog lists paged namespaces; activating one makes its tools callable from the next request: in a PTC program with await tools.<name>({ ... }); in native mode, call them directly.`,
+      `At most ${maxActiveNamespaces} active; going over evicts the least recently used back to the catalog summary.`,
+      ...(idleReclaimSteps > 0 ? [`Idle namespaces (no successful call for ${idleReclaimSteps} steps) are reclaimed at the next activation or compaction, never mid-turn; reclaimed ones return to the catalog summary and can be reactivated.`] : []),
+      'Target must be a paged, inactive namespace named exactly as in the catalog.',
     ].join('\n'),
     parameters: {
       type: 'object',
       properties: {
         namespace: {
           type: 'string',
-          description: 'The paged namespace to activate, exactly as the catalog names it (e.g. "codegraph" for mcp__codegraph__* tools, "task_board" for task_board_* tools).',
+          description: 'The namespace to activate, exactly as the catalog names it (e.g. "codegraph" for mcp__codegraph__* tools, "task_board" for task_board_* tools).',
         },
       },
       required: ['namespace'],
